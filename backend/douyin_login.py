@@ -392,28 +392,55 @@ def _handle_send_sms(page) -> bool:
 def _handle_submit_sms(page, code: str) -> bool:
     """将用户输入的短信验证码填入页面并点击确认按钮。"""
     filled = False
+    target_frame = None
+
     input_selectors = [
         'input[placeholder*="验证码"]',
         'input[aria-label*="验证码"]',
-        'input[type="tel"]',
-        'input[type="number"]',
+        'input[name*="code" i]',
         'input[maxlength="6"]',
         'input[maxlength="4"]',
+        'input[type="tel"]',
+        'input[type="number"]',
+        # 兜底：验证弹窗或 verify iframe 内的普通文本输入框
+        'div[class*="verify"] input[type="text"]',
+        'div[class*="login"] input[type="text"]',
+        'div[role="dialog"] input[type="text"]',
+        'input[type="text"]',
     ]
-    for frame in _all_frames(page):
+
+    frames = _all_frames(page)
+    # 优先检查非主框架（如 verifycenter iframe），再检查主页面
+    ordered_frames = [f for f in frames if f != page] + [page]
+
+    for frame in ordered_frames:
         for sel in input_selectors:
             try:
-                count = min(frame.locator(sel).count(), 4)
+                count = min(frame.locator(sel).count(), 6)
                 for i in range(count):
                     loc = frame.locator(sel).nth(i)
-                    if not loc.is_visible(timeout=400):
+                    if not loc.is_visible(timeout=350):
                         continue
-                    ph = (loc.get_attribute("placeholder") or "") + (loc.get_attribute("aria-label") or "")
+                    ph = (
+                        (loc.get_attribute("placeholder") or "")
+                        + (loc.get_attribute("aria-label") or "")
+                        + (loc.get_attribute("name") or "")
+                    )
+                    # 跳过搜索框与手机号框
+                    if any(k in ph for k in ("搜索", "search", "Search")):
+                        continue
                     if "手机" in ph and "验证码" not in ph:
                         continue
                     loc.click(timeout=1500)
-                    loc.fill(code, timeout=2000)
+                    try:
+                        loc.fill("", timeout=1000)
+                    except Exception:
+                        pass
+                    # 使用逐字模拟键盘输入，确保 React/Vue 受控组件触发 onChange 解锁提交按钮
+                    loc.press_sequentially(code, delay=60, timeout=3000)
                     filled = True
+                    target_frame = frame
+                    print(f"[Douyin SMS] Filled code via selector: {sel}", flush=True)
                     break
                 if filled:
                     break
@@ -424,44 +451,76 @@ def _handle_submit_sms(page, code: str) -> bool:
 
     # 兼容 6 格独立单字符验证码框
     if not filled and len(code) >= 4:
-        for frame in _all_frames(page):
+        for frame in ordered_frames:
             try:
                 boxes = frame.locator('input[maxlength="1"]')
                 if boxes.count() >= len(code):
                     for idx, ch in enumerate(code):
-                        boxes.nth(idx).fill(ch, timeout=1000)
+                        box = boxes.nth(idx)
+                        box.click(timeout=1000)
+                        box.press_sequentially(ch, delay=40, timeout=1000)
                     filled = True
+                    target_frame = frame
+                    print("[Douyin SMS] Filled code via split digit boxes", flush=True)
                     break
             except Exception:
                 continue
 
     if not filled:
+        print("[Douyin SMS] No visible SMS input box found", flush=True)
         return False
 
-    time.sleep(0.5)
+    time.sleep(0.6)
+
+    # 优先在填入验证码的同一个 frame 中寻找提交按钮，避免误点主页面背景按钮
+    submit_frames = [target_frame] + [f for f in ordered_frames if f != target_frame] if target_frame else ordered_frames
     submit_selectors = [
-        'button:has-text("确定")',
         'button:has-text("验证")',
-        'button:has-text("提交")',
+        'button:has-text("确认")',
+        'button:has-text("确定")',
         'button:has-text("下一步")',
-        'button:has-text("登录")',
+        'button:has-text("提交")',
+        'button:has-text("完成")',
         'button[type="submit"]',
-        'div:has-text("验证"):not(:has(div))',
+        '[class*="submit"]:not(input)',
+        '[class*="confirm"]:not(input)',
+        '[class*="verify-btn"]',
+        '[class*="next-btn"]',
+        'div:has-text("确认"):not(:has(div))',
         'div:has-text("确定"):not(:has(div))',
+        'div:has-text("验证"):not(:has(div))',
+        'div:has-text("下一步"):not(:has(div))',
+        'div:has-text("提交"):not(:has(div))',
+        'div:has-text("完成"):not(:has(div))',
+        'span:has-text("确认")',
+        'span:has-text("确定")',
+        'span:has-text("验证")',
+        'span:has-text("下一步")',
+        'button:has-text("登录")',
     ]
-    for frame in _all_frames(page):
+    for frame in submit_frames:
         for sel in submit_selectors:
             try:
-                loc = frame.locator(sel).first
-                if loc.count() > 0 and loc.is_visible(timeout=400):
+                count = min(frame.locator(sel).count(), 4)
+                for i in range(count):
+                    loc = frame.locator(sel).nth(i)
+                    if not loc.is_visible(timeout=300):
+                        continue
+                    txt = (loc.inner_text(timeout=300) or "").strip()
+                    # 避免误点长文案段落或“获取/重新发送验证码”按钮
+                    if len(txt) > 12 or any(skip in txt for skip in ("发送", "获取", "重新", "验证码")):
+                        continue
                     loc.click(timeout=2000)
+                    print(f"[Douyin SMS] Clicked submit button: {sel} ({txt})", flush=True)
                     time.sleep(1.5)
                     return True
             except Exception:
                 continue
-    # 部分页面输入满 6 位会自动提交，按回车兜底
+
+    # 兜底按回车提交
     try:
         page.keyboard.press("Enter")
+        print("[Douyin SMS] Pressed Enter as fallback", flush=True)
     except Exception:
         pass
     time.sleep(1.5)
