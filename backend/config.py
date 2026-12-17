@@ -18,7 +18,7 @@ APP_VERSION = "2.4.0"
 # ── 路径配置 ──────────────────────────────────────────────
 SCRIPT_DIR = app_dir()
 DATA_DIR = SCRIPT_DIR / "data"
-OUTPUT_DIR = DATA_DIR / "downloads"
+OUTPUT_DIR = DATA_DIR / "douyin_downloads"
 APP_SETTINGS_FILE = DATA_DIR / "app_settings.json"
 
 # ── 默认应用设置 ──────────────────────────────────────────
@@ -28,7 +28,6 @@ DEFAULT_SETTINGS = {
     "media_use_folders": False,
     "save_douyin_bgm": True,
     "max_retries": 3,
-    "request_delay": 0.8,
     "admin_password": os.environ.get("ADMIN_PASSWORD", ""),
 }
 

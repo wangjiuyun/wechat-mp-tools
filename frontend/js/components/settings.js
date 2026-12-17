@@ -16,8 +16,8 @@ const SettingsPage = {
 
                 <div class="form-group">
                     <label class="form-label">下载根目录</label>
-                    <input type="text" class="form-input" id="setting-download-dir" placeholder="例如：./data/downloads" />
-                    <div class="form-hint">抖音视频与图集将保存在该目录下（留空则使用默认路径）</div>
+                    <input type="text" class="form-input" id="setting-download-dir" placeholder="例如：./data/douyin_downloads" />
+                    <div class="form-hint">抖音视频与图集将直接保存在该目录下（留空则使用默认路径 data/douyin_downloads）</div>
                 </div>
 
                 <div class="form-group">
@@ -38,15 +38,9 @@ const SettingsPage = {
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
-                    <div class="form-group">
-                        <label class="form-label">失败最大重试次数</label>
-                        <input type="number" class="form-input" id="setting-max-retries" min="0" max="10" value="3" />
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">请求间隔（秒）</label>
-                        <input type="number" class="form-input" id="setting-request-delay" min="0" max="10" step="0.1" value="0.8" />
-                    </div>
+                <div class="form-group">
+                    <label class="form-label">下载失败最大重试次数</label>
+                    <input type="number" class="form-input" id="setting-max-retries" min="1" max="10" value="3" style="max-width: 200px;" />
                 </div>
 
                 <div class="form-group" style="margin-top: 8px;">
@@ -86,7 +80,6 @@ const SettingsPage = {
             setChecked('setting-media-text', data.save_media_text);
             setChecked('setting-douyin-bgm', data.save_douyin_bgm !== false);
             setVal('setting-max-retries', data.max_retries ?? 3);
-            setVal('setting-request-delay', data.request_delay ?? 0.8);
             setVal('setting-admin-password', data.admin_password || '');
         } catch (err) {
             console.error('Failed to load settings:', err);
@@ -100,7 +93,6 @@ const SettingsPage = {
             save_media_text: !!document.getElementById('setting-media-text')?.checked,
             save_douyin_bgm: document.getElementById('setting-douyin-bgm')?.checked !== false,
             max_retries: parseInt(document.getElementById('setting-max-retries')?.value || '3', 10) || 3,
-            request_delay: parseFloat(document.getElementById('setting-request-delay')?.value || '0.8') || 0.8,
             admin_password: (document.getElementById('setting-admin-password')?.value || '').trim(),
         };
 
@@ -121,7 +113,6 @@ const SettingsPage = {
             save_media_text: false,
             save_douyin_bgm: true,
             max_retries: 3,
-            request_delay: 0.8,
         };
         try {
             await API.settings.save(defaults);

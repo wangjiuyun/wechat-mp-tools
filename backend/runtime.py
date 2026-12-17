@@ -219,8 +219,36 @@ def activate_macos_browser():
     threading.Thread(target=_run, daemon=True).start()
 
 
+def _ensure_linux_docker_args(kwargs: dict) -> dict:
+    """在 Linux Docker / root 环境下自动补充 Chromium 所需的沙箱参数。"""
+    if not sys.platform.startswith("linux"):
+        return kwargs
+    in_docker = os.path.exists("/.dockerenv")
+    is_root = hasattr(os, "geteuid") and os.geteuid() == 0
+    if not (in_docker or is_root):
+        return kwargs
+    args = list(kwargs.get("args") or [])
+    for flag in ("--no-sandbox", "--disable-dev-shm-usage"):
+        if flag not in args:
+            args.append(flag)
+    kwargs["args"] = args
+    return kwargs
+
+
+def _check_gui_available_for_headed(kwargs: dict):
+    """非无头模式在无图形界面的 Linux/Docker 环境下给出明确提示。"""
+    if kwargs.get("headless", False):
+        return
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        raise RuntimeError(
+            "当前运行在无图形界面的 Docker / Linux 服务器环境中，无法弹出浏览器窗口进行扫码。"
+            "请直接使用页面下方的「手动填入 Cookie」功能（在本地浏览器登录抖音后复制 Cookie 粘贴保存）。"
+        )
+
+
 def launch_chromium(chromium, **launch_kwargs):
     """Launch bundled Chromium when present, otherwise fall back to system browsers."""
+    _check_gui_available_for_headed(launch_kwargs)
     attempts = []
     if "channel" in launch_kwargs:
         attempts.append({})
@@ -232,8 +260,8 @@ def launch_chromium(chromium, **launch_kwargs):
         attempts.extend({"channel": channel} for channel in _system_browser_channels())
         attempts.append({})
     else:
-        attempts.extend({"channel": channel} for channel in _system_browser_channels())
         attempts.append({})
+        attempts.extend({"channel": channel} for channel in _system_browser_channels())
 
     seen = set()
     last_error = None
@@ -242,7 +270,7 @@ def launch_chromium(chromium, **launch_kwargs):
         if key in seen:
             continue
         seen.add(key)
-        kwargs = launch_kwargs.copy()
+        kwargs = _ensure_linux_docker_args(launch_kwargs.copy())
         kwargs.update(override)
         try:
             browser = chromium.launch(**kwargs)
@@ -253,13 +281,14 @@ def launch_chromium(chromium, **launch_kwargs):
             last_error = exc
 
     raise RuntimeError(
-        "未检测到可用浏览器。请安装 Google Chrome / Microsoft Edge，"
-        "或使用内置 Chromium 的完整版安装包。"
+        f"未检测到可用浏览器（{last_error}）。请确认已执行 playwright install chromium，"
+        "或安装 Google Chrome / Microsoft Edge。"
     ) from last_error
 
 
 def launch_persistent_context(chromium, user_data_dir, **launch_kwargs):
     """Launch persistent browser context when present, otherwise fall back to system browsers."""
+    _check_gui_available_for_headed(launch_kwargs)
     attempts = []
     if "channel" in launch_kwargs:
         attempts.append({})
@@ -271,8 +300,8 @@ def launch_persistent_context(chromium, user_data_dir, **launch_kwargs):
         attempts.extend({"channel": channel} for channel in _system_browser_channels())
         attempts.append({})
     else:
-        attempts.extend({"channel": channel} for channel in _system_browser_channels())
         attempts.append({})
+        attempts.extend({"channel": channel} for channel in _system_browser_channels())
 
     seen = set()
     last_error = None
@@ -281,7 +310,7 @@ def launch_persistent_context(chromium, user_data_dir, **launch_kwargs):
         if key in seen:
             continue
         seen.add(key)
-        kwargs = launch_kwargs.copy()
+        kwargs = _ensure_linux_docker_args(launch_kwargs.copy())
         kwargs.update(override)
         try:
             ctx = chromium.launch_persistent_context(str(user_data_dir), **kwargs)
@@ -292,8 +321,8 @@ def launch_persistent_context(chromium, user_data_dir, **launch_kwargs):
             last_error = exc
 
     raise RuntimeError(
-        "未检测到可用浏览器。请安装 Google Chrome / Microsoft Edge，"
-        "或使用内置 Chromium 的完整版安装包。"
+        f"未检测到可用浏览器（{last_error}）。请确认已执行 playwright install chromium，"
+        "或安装 Google Chrome / Microsoft Edge。"
     ) from last_error
 
 

@@ -55,7 +55,7 @@ const LinkWorkspace = {
             bar.querySelector('.lw-auto-toggle').onchange=e=>{ this.storageSet('media-tools:auto-clipboard',e.target.checked?'on':'off'); this.clipboardState(st,e.target.checked?'正在连接剪贴板…':'自动检测已关闭'); if(e.target.checked) {st.seen=''; this.readClipboard(st,false);} };
             bar.querySelector('.lw-read').onclick=()=>this.readClipboard(st,true);
             hist.querySelector('.lw-refresh').onclick=()=>this.refreshHistory(st);
-            hist.querySelector('.lw-folder').onclick=()=>cfg.api.openFolder().catch(()=>{});
+            hist.querySelector('.lw-folder').onclick=()=>cfg.api.openFolder().then(r=>{if(r&&r.message)Toast.info(r.message);}).catch(()=>{});
             hist.querySelector('.lw-history-search').oninput=()=>this.renderHistory(st);
             hist.querySelector('.lw-history-list').onclick=e=>{ const b=e.target.closest('button[data-row]'); if(b) this.openHistory(st,Number(b.dataset.row),b.dataset.action); };
             progress.querySelector('.lw-cancel').onclick=async e=>{ e.target.disabled=true; try {await cfg.cancel(st.task?.id);} catch(_){e.target.disabled=false;} };
@@ -269,11 +269,17 @@ const LinkWorkspace = {
             if(typeof date==='number')date=new Date(date*1000).toLocaleString('zh-CN');
             const size=item.size||item.size_bytes;
             const meta=[author,item.type,date,typeof size==='number'&&size>0?this.formatSize(size):''].filter(Boolean).join(' · ');
-            return `<article class="lw-row"><div><div class="lw-row-title" title="${this.esc(title)}">${this.esc(title)}</div><div class="lw-row-meta">${this.esc(meta)}</div>${failed?`<div class="lw-row-error">下载失败${item.error?'：'+this.esc(item.error):''}</div>`:'<div class="lw-row-meta lw-success">已下载</div>'}</div><div class="lw-row-actions">${!failed&&item.path?`<button class="btn btn-secondary" data-row="${index}" data-action="openFile">打开</button><button class="btn btn-secondary" data-row="${index}" data-action="openParent">${revealLabel}</button>`:''}</div></article>`;
+            return `<article class="lw-row"><div><div class="lw-row-title" title="${this.esc(title)}">${this.esc(title)}</div><div class="lw-row-meta">${this.esc(meta)}</div>${failed?`<div class="lw-row-error">下载失败${item.error?'：'+this.esc(item.error):''}</div>`:'<div class="lw-row-meta lw-success">已下载</div>'}</div><div class="lw-row-actions">${!failed&&item.path?`<button class="btn btn-primary btn-sm" data-row="${index}" data-action="preview">▶️ 播放/预览</button><button class="btn btn-secondary btn-sm" data-row="${index}" data-action="download">⬇️ 下载</button>`:''}</div></article>`;
         }).join(''):`<div class="lw-empty">${query?'没有符合条件的记录':'暂无下载历史，下载完成后会显示在这里'}</div>`;
     },
     formatSize(bytes) {if(bytes<1024)return bytes+' B';if(bytes<1048576)return (bytes/1024).toFixed(1)+' KB';if(bytes<1073741824)return (bytes/1048576).toFixed(1)+' MB';return (bytes/1073741824).toFixed(1)+' GB';},
-    async openHistory(st,index,action) {const item=st.history[index];if(!item?.path||!['openFile','openParent'].includes(action))return;try{await st.cfg.api[action](item.path);}catch(_){}},
+    async openHistory(st,index,action) {
+        const item=st.history[index];
+        if(!item?.path)return;
+        if(action==='preview'&&typeof App!=='undefined'&&typeof App.previewMedia==='function'){App.previewMedia(item.path,item.title||'作品预览');return;}
+        if(action==='download'&&typeof App!=='undefined'&&typeof App.triggerFileDownload==='function'){App.triggerFileDownload(item.path);return;}
+        if(['openFile','openParent'].includes(action)){try{const res=await st.cfg.api[action](item.path);if(res?.message)Toast.info(res.message);}catch(_){}}
+    },
     isBusy(key) {const st=this.states[key];return !!(st?.pending||st?.task?.running);},
     begin(key) {const st=this.states[key];if(!st)return true;if(this.isBusy(key)){Toast.info('当前下载仍在进行，请在下方查看进度');return false;}st.pending=true;return true;},
     end(key) {const st=this.states[key];if(st){st.pending=false;this.syncStartButton(st);}},

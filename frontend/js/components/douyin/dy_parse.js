@@ -33,15 +33,18 @@ const DyParsePage = {
             </style>
             <div class="page-header">
                 <h2 class="page-title">解析与下载</h2>
-                <p class="page-description">粘贴抖音视频/图文、直播回放、直播间、合集、音乐或主页链接进行下载</p>
+                <p class="page-description">粘贴一条或多条抖音分享口令/链接，支持「一键直接下载」或「检测后预览下载」</p>
             </div>
             
             <div class="card" style="margin-bottom: var(--spacing-lg);">
                 <div class="form-group" style="margin-bottom: var(--spacing-md);">
-                    <label class="form-label">抖音链接</label>
-                    <div style="display: flex; gap: var(--spacing-md);">
-                        <input type="text" id="dy-url-input" class="form-input" placeholder="请粘贴抖音视频/图文/直播回放/直播间链接 (https://v.douyin.com/... 或 vsdetail/...)" style="flex: 1;" oninput="DyParsePage.onUrlInput()">
-                        <button class="btn btn-secondary" onclick="DyParsePage.detectUrl()" id="dy-detect-btn">检测链接</button>
+                    <label class="form-label">抖音链接 / 分享口令（支持多行批量粘贴）</label>
+                    <div style="display: flex; gap: var(--spacing-sm); align-items: stretch;">
+                        <textarea id="dy-url-input" class="form-input" rows="3" placeholder="粘贴抖音视频/图集/直播/合集/主页链接（支持一次粘贴多条，每行一条）..." style="flex: 1; resize: vertical; min-height: 76px;" oninput="DyParsePage.onUrlInput()"></textarea>
+                        <div style="display: flex; flex-direction: column; gap: 8px; min-width: 118px;">
+                            <button class="btn btn-primary" onclick="DyParsePage.quickDownload()" id="dy-quick-download-btn" style="flex: 1; font-weight: 600;">⚡ 一键下载</button>
+                            <button class="btn btn-secondary" onclick="DyParsePage.detectUrl()" id="dy-detect-btn" style="flex: 1;">🔍 检测预览</button>
+                        </div>
                     </div>
                     <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;">
                         <span style="display: inline-flex; align-items: center; gap: 4px; background: rgba(59, 130, 246, 0.1); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.25); padding: 4px 10px; border-radius: 16px; font-size: 0.78rem; font-weight: 500;">
@@ -648,6 +651,97 @@ const DyParsePage = {
         }
     },
 
+    async quickDownload() {
+        const input = document.getElementById('dy-url-input');
+        const rawText = (input ? input.value : '').trim();
+        if (!rawText) {
+            Toast.show('请先粘贴抖音链接或分享口令', 'warning');
+            return;
+        }
+
+        const extracted = typeof DownloadLinks !== 'undefined' ? DownloadLinks.extract(rawText) : [];
+        const urls = extracted.length ? extracted.map(x => x.url) : (rawText.match(/https?:\/\/[^\s<>"'，。；！？【】（）\u4e00-\u9fff]+/gi) || []);
+        if (!urls.length) {
+            Toast.show('未识别到有效的抖音链接', 'warning');
+            return;
+        }
+
+        const quickBtn = document.getElementById('dy-quick-download-btn');
+        const progressCard = document.getElementById('dy-progress-card');
+        const logContainer = document.getElementById('dy-log-container');
+        if (quickBtn) {
+            quickBtn.disabled = true;
+            quickBtn.textContent = '⏳ 下载中...';
+        }
+
+        try {
+            // 多条链接 -> 走批量多链接直下接口
+            if (urls.length > 1) {
+                if (progressCard) progressCard.style.display = 'block';
+                this.updateStatusView({ task_type: 'batch', status: 'running', total: urls.length, downloaded_count: 0 });
+                if (logContainer) {
+                    logContainer.innerHTML = `<div style="margin-bottom: 4px; color: var(--primary);">[${new Date().toLocaleTimeString()}] 🚀 已识别 ${urls.length} 条链接，开始批量下载...</div>`;
+                }
+                const resData = await API.douyin.downloadUrls(rawText);
+                Toast.show(resData.message || `已启动 ${urls.length} 条链接批量下载`, 'success');
+                this.startProgressPolling();
+                return;
+            }
+
+            // 单条主页链接 -> 先检测再引导
+            const singleUrl = urls[0];
+            if (/\/user\//i.test(singleUrl)) {
+                await this.detectUrl();
+                return;
+            }
+
+            // 单条视频/图集/合集/音乐 -> 直接下载
+            if (progressCard) progressCard.style.display = 'block';
+            this.updateStatusView({ task_type: 'batch', status: 'running', total: 1, downloaded_count: 0 });
+            if (logContainer) {
+                logContainer.innerHTML = `<div style="margin-bottom: 4px; color: var(--primary);">[${new Date().toLocaleTimeString()}] ⚡ 正在解析并下载...</div>`;
+            }
+
+            const resData = await API.douyin.downloadSingle(singleUrl);
+            if (resData.task_started) {
+                Toast.show(resData.message || '下载任务已启动', 'success');
+                this.startProgressPolling();
+                return;
+            }
+
+            const savedPath = (resData.data && resData.data.path) || resData.save_path || '';
+            if (savedPath) this.lastSavedPath = savedPath;
+            const safeTitle = this.escapeHtml(resData.title || '作品');
+            const actionsHtml = savedPath
+                ? `<div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
+                       <button class="btn btn-primary btn-sm" onclick="App.previewMedia(${JSON.stringify(savedPath).replace(/"/g, '&quot;')}, ${JSON.stringify(resData.title || '作品').replace(/"/g, '&quot;')})">▶️ 在线播放 / 预览</button>
+                       <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${JSON.stringify(savedPath).replace(/"/g, '&quot;')})">⬇️ 下载到本机</button>
+                   </div>`
+                : '';
+            if (logContainer) {
+                logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #10b981;">[${new Date().toLocaleTimeString()}] ✅ 下载完成: ${safeTitle}${actionsHtml}</div>`;
+            }
+            const bar = document.getElementById('dy-progress-bar');
+            const pct = document.getElementById('dy-progress-text');
+            if (bar) bar.style.width = '100%';
+            if (pct) pct.textContent = '100%';
+            this.updateStatusView({ task_type: 'batch', status: 'completed', total: 1, downloaded_count: 1 });
+            Toast.show(`下载完成: ${resData.title || '成功'}`, 'success');
+            if (typeof LinkWorkspace !== 'undefined' && LinkWorkspace.active) {
+                LinkWorkspace.refreshHistory(LinkWorkspace.active);
+            }
+        } catch (err) {
+            if (logContainer) {
+                logContainer.innerHTML += `<div style="margin-bottom: 4px; color: var(--error);">[${new Date().toLocaleTimeString()}] ❌ 失败: ${this.escapeHtml(err.message || String(err))}</div>`;
+            }
+        } finally {
+            if (quickBtn) {
+                quickBtn.disabled = false;
+                quickBtn.textContent = '⚡ 一键下载';
+            }
+        }
+    },
+
     async startDownload() {
         const url = document.getElementById('dy-url-input').value.trim();
         if (!url) {
@@ -750,7 +844,9 @@ const DyParsePage = {
                 const resData = await res.json();
                 if (resData.error) throw new Error(resData.error);
 
-                if (resData.save_path) {
+                if (resData.data && resData.data.path) {
+                    this.lastSavedPath = resData.data.path;
+                } else if (resData.save_path) {
                     this.lastSavedPath = resData.save_path;
                 }
 
@@ -759,7 +855,15 @@ const DyParsePage = {
                     this.startProgressPolling();
                 } else {
                     const finishTime = new Date().toLocaleTimeString();
-                    logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #10b981;">[${finishTime}] ✅ 下载完成: ${resData.title}</div>`;
+                    const savedPath = (resData.data && resData.data.path) || this.lastSavedPath || '';
+                    const safeTitle = this.escapeHtml(resData.title || '作品');
+                    const actionsHtml = savedPath
+                        ? `<div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
+                               <button class="btn btn-primary btn-sm" onclick="App.previewMedia(${JSON.stringify(savedPath).replace(/"/g, '&quot;')}, ${JSON.stringify(resData.title || '作品').replace(/"/g, '&quot;')})">▶️ 在线播放 / 预览</button>
+                               <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${JSON.stringify(savedPath).replace(/"/g, '&quot;')})">⬇️ 下载到本机</button>
+                           </div>`
+                        : '';
+                    logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #10b981;">[${finishTime}] ✅ 下载完成: ${safeTitle}${actionsHtml}</div>`;
                     document.getElementById('dy-progress-bar').style.width = '100%';
                     document.getElementById('dy-progress-text').textContent = '100%';
                     Toast.show(`下载完成: ${resData.title}`, 'success');

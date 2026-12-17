@@ -72,11 +72,13 @@ const API = {
     // ── Douyin Downloader API ────────────────────────
     douyin: {
         auth: {
-            start: () => API.post('/api/douyin/auth/start'),
-            cancel: () => API.post('/api/douyin/auth/cancel'),
-            status: () => API.get('/api/douyin/auth/status', { showError: false }),
+            start: () => API.post('/api/douyin-auth/start'),
+            cancel: () => API.post('/api/douyin-auth/cancel'),
+            status: () => API.get('/api/douyin-auth/status', { showError: false }),
+            logout: () => API.post('/api/douyin-auth/logout'),
         },
         downloadSingle(url) { return API.post('/api/douyin/download-single', { url }); },
+        downloadUrls(text) { return API.post('/api/douyin/download-urls', { text }); },
         downloadProfile(url, scroll_depth) { return API.post('/api/douyin/download-profile', { url, scroll_depth }); },
         cancelDownload() { return API.post('/api/douyin/cancel-download'); },
         progress() { return API.get('/api/douyin/progress', { showError: false }); },
@@ -85,5 +87,9 @@ const API = {
         openFolder() { return API.post('/api/douyin/open-folder'); },
         openFile(path) { return API.post('/api/douyin/open-file', { path }); },
         openParent(path) { return API.post('/api/douyin/open-parent', { path }); },
+        fileInfo(path) { return API.get('/api/douyin/file-info?path=' + encodeURIComponent(path)); },
+        fileUrl(path, download = false) {
+            return '/api/douyin/file?path=' + encodeURIComponent(path) + (download ? '&download=1' : '');
+        },
     },
 };

@@ -49,7 +49,6 @@ configure_runtime()
 
 from backend.config import APP_VERSION, ensure_dirs, get_settings, init_admin_auth, save_settings
 from backend.douyin import douyin_bp
-from backend.douyin_auth import douyin_auth_bp
 from backend.douyin_login import douyin_login_bp
 
 # ── Flask 应用 ────────────────────────────────────────────
@@ -66,7 +65,6 @@ init_admin_auth(app)
 # 注册抖音蓝图
 app.register_blueprint(douyin_bp)
 app.register_blueprint(douyin_login_bp)
-app.register_blueprint(douyin_auth_bp)
 
 # 确保必要目录就绪
 ensure_dirs()

@@ -59,6 +59,75 @@ const App = {
         }
     },
 
+    triggerFileDownload(path) {
+        if (!path) {
+            Toast.error('无效的文件路径');
+            return;
+        }
+        const url = API.douyin.fileUrl(path, true);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    },
+
+    async previewMedia(path, title = '媒体预览') {
+        if (!path) {
+            Toast.error('无效的文件路径');
+            return;
+        }
+        try {
+            const info = await API.douyin.fileInfo(path);
+            let bodyHtml = '';
+            if (info.kind === 'video') {
+                bodyHtml = `
+                    <div style="text-align: center; background: #000; border-radius: 10px; overflow: hidden;">
+                        <video src="${info.preview_url}" controls autoplay style="width: 100%; max-height: 68vh; display: block; margin: 0 auto;"></video>
+                    </div>
+                `;
+            } else if (info.kind === 'gallery' && Array.isArray(info.images)) {
+                const imgs = info.images.map(img => `
+                    <a href="${img.url}" target="_blank" style="display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-color);">
+                        <img src="${img.url}" alt="${this.esc(img.name)}" style="width: 100%; height: 180px; object-fit: cover; display: block;" loading="lazy" />
+                    </a>
+                `).join('');
+                const bgmHtml = info.bgm_url
+                    ? `<div style="margin-bottom: 12px;"><audio src="${info.bgm_url}" controls style="width: 100%;"></audio></div>`
+                    : '';
+                bodyHtml = `
+                    ${bgmHtml}
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-height: 60vh; overflow-y: auto; padding-right: 4px;">
+                        ${imgs}
+                    </div>
+                `;
+            } else if (info.kind === 'image') {
+                bodyHtml = `<div style="text-align: center;"><img src="${info.preview_url}" style="max-width: 100%; max-height: 68vh; border-radius: 8px;" /></div>`;
+            } else if (info.kind === 'audio') {
+                bodyHtml = `<div style="padding: 20px 0;"><audio src="${info.preview_url}" controls autoplay style="width: 100%;"></audio></div>`;
+            } else {
+                bodyHtml = `
+                    <div style="padding: 24px 0; text-align: center; color: var(--text-secondary);">
+                        <p>文件：<strong>${this.esc(info.name || title)}</strong></p>
+                        <p style="margin-top: 8px; font-size: 0.88rem;">该文件类型不支持在线预览，请点击下方按钮直接下载到本机。</p>
+                    </div>
+                `;
+            }
+
+            Modal.open({
+                title: '🎬 ' + this.esc(title || info.name || '媒体预览'),
+                content: bodyHtml,
+                footer: `
+                    <a class="btn btn-primary" href="${info.download_url}" download style="text-decoration: none;">⬇️ 下载到本机</a>
+                    <button class="btn btn-secondary" onclick="Modal.close()">关闭</button>
+                `,
+            });
+        } catch (err) {
+            Toast.error('预览失败: ' + (err.message || err));
+        }
+    },
+
     showDisclaimer() {
         Modal.open({
             title: '免责声明',

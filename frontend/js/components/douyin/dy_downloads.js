@@ -366,10 +366,13 @@ const DyDownloadsPage = {
                                             ${item.time}
                                         </td>
                                         <td style="padding: 10px var(--spacing-md); text-align: right; white-space: nowrap;">
-                                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openFile('${itemIndex}')" style="padding: 3px 8px; font-size: 0.8rem; margin-right: 4px;">
-                                                ${isComment ? '查看评论' : (isVideo ? '播放' : '打开')}
+                                            <button class="btn btn-primary btn-sm" onclick="DyDownloadsPage.previewItem('${itemIndex}')" style="padding: 3px 10px; font-size: 0.8rem; margin-right: 4px;">
+                                                ${isComment ? '查看' : (isVideo ? '▶️ 播放' : '🖼️ 预览')}
                                             </button>
-                                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openParent('${itemIndex}')" style="padding: 3px 8px; font-size: 0.8rem; margin-right: 4px;" title="打开文件所在目录">
+                                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.downloadItem('${itemIndex}')" style="padding: 3px 10px; font-size: 0.8rem; margin-right: 4px;" title="通过浏览器下载到当前电脑">
+                                                ⬇️ 下载
+                                            </button>
+                                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openParent('${itemIndex}')" style="padding: 3px 8px; font-size: 0.8rem; margin-right: 4px;" title="查看/打开文件所在目录">
                                                 📂
                                             </button>
                                             <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.deleteItem('${itemIndex}')" title="删除此记录" style="padding: 3px 6px; font-size: 0.78rem; color: var(--text-muted);" onmouseenter="this.style.color='#f5576c'" onmouseleave="this.style.color='var(--text-muted)'">
@@ -449,26 +452,33 @@ const DyDownloadsPage = {
 
     async openFolder() {
         try {
-            await API.douyin.openFolder();
-            Toast.show('已打开下载文件夹', 'success');
+            const res = await API.douyin.openFolder();
+            Toast.show(res.message || '已打开下载文件夹', res.headless ? 'info' : 'success');
         } catch (err) {
             Toast.show('打开失败: ' + err.message, 'error');
         }
     },
 
-    async openFile(index) {
+    previewItem(index) {
         const item = this.history[index];
         if (!item || !item.path) {
             Toast.show('无效的下载记录', 'error');
             return;
         }
+        App.previewMedia(item.path, item.title || '作品预览');
+    },
 
-        try {
-            await API.douyin.openFile(item.path);
-            Toast.show('正在打开文件...', 'info');
-        } catch (err) {
-            Toast.show(err.message, 'error');
+    downloadItem(index) {
+        const item = this.history[index];
+        if (!item || !item.path) {
+            Toast.show('无效的下载记录', 'error');
+            return;
         }
+        App.triggerFileDownload(item.path);
+    },
+
+    async openFile(index) {
+        this.previewItem(index);
     },
 
     async openParent(index) {
@@ -479,8 +489,8 @@ const DyDownloadsPage = {
         }
 
         try {
-            await API.douyin.openParent(item.path);
-            Toast.show('正在打开目录...', 'info');
+            const res = await API.douyin.openParent(item.path);
+            Toast.show(res.message || '正在打开目录...', 'info');
         } catch (err) {
             Toast.show(err.message, 'error');
         }

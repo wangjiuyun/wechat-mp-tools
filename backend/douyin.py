@@ -20,7 +20,7 @@ import subprocess
 import urllib.parse
 from pathlib import Path
 from typing import Any
-from flask import Blueprint, jsonify, request, g
+from flask import Blueprint, jsonify, request, g, send_file
 
 import requests as http_requests
 
@@ -36,7 +36,18 @@ from backend.douyin_sign import sign_detail, sign_params, sign_secsdk_url
 douyin_bp = Blueprint("douyin", __name__, url_prefix="/api/douyin")
 
 # 抖音下载保存的主目录
-DOUYIN_DIR = DATA_DIR / "douyin_downloads"
+_DEFAULT_DOUYIN_DIR = DATA_DIR / "douyin_downloads"
+DOUYIN_DIR = _DEFAULT_DOUYIN_DIR
+
+
+def get_douyin_dir() -> Path:
+    """获取当前生效的抖音下载目录（支持系统设置自定义，同时兼容测试 monkeypatch DOUYIN_DIR）。"""
+    if DOUYIN_DIR != _DEFAULT_DOUYIN_DIR:
+        return DOUYIN_DIR
+    custom = str(get_settings().get("download_dir") or "").strip()
+    if custom:
+        return Path(custom)
+    return DOUYIN_DIR
 HISTORY_FILE = DATA_DIR / "douyin_history.json"
 # 批量下载断点续传进度记录（按任务键持久化已下载的作品 ID）
 PROGRESS_FILE = DATA_DIR / "douyin_progress.json"
@@ -2061,7 +2072,10 @@ def download_file(url: str, save_path: Path) -> int:
     temp_path = save_path.with_suffix(save_path.suffix + ".tmp")
     save_path.parent.mkdir(parents=True, exist_ok=True)
 
-    max_retries = 3
+    try:
+        max_retries = max(1, min(10, int(get_settings().get("max_retries", 3) or 3)))
+    except (TypeError, ValueError):
+        max_retries = 3
     last_error = None
 
     for attempt in range(1, max_retries + 1):
@@ -3342,7 +3356,7 @@ def get_download_queue():
                                        proxies=get_proxies_dict(), headers={"User-Agent": USER_AGENT, "Referer": REFERER})
             def bind_logger(logger):
                 _task_local.logger = logger
-            runner = ProfileRunner(DOUYIN_DIR, DouyinClient, DouyinClient.parse_media_info,
+            runner = ProfileRunner(get_douyin_dir(), DouyinClient, DouyinClient.parse_media_info,
                                    clean_filename, transfer, history=add_history_item, bind_logger=bind_logger,
                                    text_enabled=media_text_enabled, folders_enabled=media_folders_enabled,
                                    bgm_enabled=lambda: get_settings().get("save_douyin_bgm", True) is not False)
@@ -3496,7 +3510,7 @@ def download_single():
             # Asynchronously start background task
             thread = threading.Thread(
                 target=_run_mix_download_task,
-                args=(mix_id, DOUYIN_DIR)
+                args=(mix_id, get_douyin_dir())
             )
             thread.daemon = True
             thread.start()
@@ -3511,7 +3525,7 @@ def download_single():
             # Fetch music details
             music_info = client.get_music_detail(music_id)
             # Download music
-            result = download_music_file(music_info, DOUYIN_DIR)
+            result = download_music_file(music_info, get_douyin_dir())
             return jsonify({
                 "message": "下载成功",
                 "data": result,
@@ -3527,7 +3541,7 @@ def download_single():
             media_info["is_replay"] = True
             if not media_info["urls"]:
                 return jsonify({"error": "无法获取回放视频下载链接，可能需要有效 Cookie 或回放已过期/删除"}), 400
-            result = download_media(media_info, DOUYIN_DIR)
+            result = download_media(media_info, get_douyin_dir())
             return jsonify({
                 "message": "回放下载成功",
                 "data": result,
@@ -3563,7 +3577,7 @@ def download_single():
 
             thread = threading.Thread(
                 target=_run_live_download_task,
-                args=(room_info, DOUYIN_DIR, quality)
+                args=(room_info, get_douyin_dir(), quality)
             )
             thread.daemon = True
             thread.start()
@@ -3590,7 +3604,7 @@ def download_single():
             return jsonify({"error": "无法获取资源下载链接，可能需要有效的 Cookie"}), 400
 
         # 5. 下载
-        result = download_media(media_info, DOUYIN_DIR)
+        result = download_media(media_info, get_douyin_dir())
 
         return jsonify({
             "message": "下载成功",
@@ -3937,7 +3951,7 @@ def download_user():
     # Asynchronously start background task
     thread = threading.Thread(
         target=_run_user_download_task,
-        args=(sec_uid, types, max_pages, DOUYIN_DIR)
+        args=(sec_uid, types, max_pages, get_douyin_dir())
     )
     thread.daemon = True
     thread.start()
@@ -3988,7 +4002,7 @@ def download_liked():
     _task_cancel_event.clear()  # 清除取消标志
     thread = threading.Thread(
         target=_run_liked_download_task,
-        args=(sec_uid, max_pages, DOUYIN_DIR),
+        args=(sec_uid, max_pages, get_douyin_dir()),
         daemon=True
     )
     thread.start()
@@ -4018,7 +4032,7 @@ def download_batch():
     _task_cancel_event.clear()
     thread = threading.Thread(
         target=_run_batch_items_download_task,
-        args=(items, DOUYIN_DIR, source_name),
+        args=(items, get_douyin_dir(), source_name),
         daemon=True
     )
     thread.start()
@@ -4104,9 +4118,9 @@ def clear_history():
         """清除抖音下载历史记录及下载的文件"""
         import shutil
         _save_douyin_history([])
-        # 清空下载文件夹中的所有文件和文件夹
-        if DOUYIN_DIR.exists():
-            for item in DOUYIN_DIR.iterdir():
+        base_dir = get_douyin_dir()
+        if base_dir.exists():
+            for item in base_dir.iterdir():
                 try:
                     if item.is_file():
                         item.unlink()
@@ -4129,35 +4143,247 @@ def delete_history_item():
             return jsonify({"message": "记录已删除", "item": removed})
         return jsonify({"error": "记录索引无效"}), 400
 
+
+def _resolve_safe_douyin_path(raw_path: str) -> Path | None:
+    """校验请求路径位于当前抖音下载目录或默认抖音下载目录内，防止路径穿越。"""
+    if not raw_path or not isinstance(raw_path, str):
+        return None
+    from backend.douyin_locations import safe_download_path
+    roots = [get_douyin_dir()]
+    if DOUYIN_DIR not in roots:
+        roots.append(DOUYIN_DIR)
+    for root in roots:
+        resolved = safe_download_path(raw_path, root)
+        if resolved is not None and resolved.exists():
+            return resolved
+    return None
+
+
+@douyin_bp.route("/file-info", methods=["GET"])
+def api_file_info():
+    """查询已下载文件或图集目录的可预览/下载信息，供网页播放器与图集画廊使用。"""
+    raw_path = request.args.get("path", "").strip()
+    target = _resolve_safe_douyin_path(raw_path)
+    if target is None:
+        return jsonify({"error": "文件不存在或路径无效"}), 404
+
+    encoded = urllib.parse.quote(str(target), safe="")
+    if target.is_file():
+        suffix = target.suffix.lower()
+        kind = "other"
+        if suffix in (".mp4", ".mov", ".webm", ".mkv"):
+            kind = "video"
+        elif suffix in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+            kind = "image"
+        elif suffix in (".mp3", ".m4a", ".wav", ".aac"):
+            kind = "audio"
+        elif suffix in (".txt", ".json", ".md", ".csv"):
+            kind = "text"
+        return jsonify({
+            "kind": kind,
+            "name": target.name,
+            "preview_url": f"/api/douyin/file?path={encoded}",
+            "download_url": f"/api/douyin/file?path={encoded}&download=1",
+        })
+
+    # 目录（例如图集包或单作品文件夹）
+    videos = sorted([p for p in target.iterdir() if p.is_file() and p.suffix.lower() in (".mp4", ".mov", ".webm")])
+    images = sorted([p for p in target.iterdir() if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".gif")])
+    audios = sorted([p for p in target.iterdir() if p.is_file() and p.suffix.lower() in (".mp3", ".m4a", ".wav")])
+
+    if images:
+        return jsonify({
+            "kind": "gallery",
+            "name": target.name,
+            "images": [
+                {
+                    "name": img.name,
+                    "url": f"/api/douyin/file?path={urllib.parse.quote(str(img), safe='')}",
+                }
+                for img in images
+            ],
+            "bgm_url": f"/api/douyin/file?path={urllib.parse.quote(str(audios[0]), safe='')}" if audios else "",
+            "download_url": f"/api/douyin/file?path={encoded}&download=1",
+        })
+    if videos:
+        vid_enc = urllib.parse.quote(str(videos[0]), safe="")
+        return jsonify({
+            "kind": "video",
+            "name": videos[0].name,
+            "preview_url": f"/api/douyin/file?path={vid_enc}",
+            "download_url": f"/api/douyin/file?path={vid_enc}&download=1",
+        })
+
+    return jsonify({
+        "kind": "folder",
+        "name": target.name,
+        "download_url": f"/api/douyin/file?path={encoded}&download=1",
+    })
+
+
+@douyin_bp.route("/file", methods=["GET"])
+def api_serve_file():
+    """在浏览器中流式播放视频/图片，或作为附件下载（目录自动实时打包为 ZIP）。"""
+    import io
+    import zipfile
+
+    raw_path = request.args.get("path", "").strip()
+    as_attachment = request.args.get("download", "0").strip() in ("1", "true", "yes")
+    target = _resolve_safe_douyin_path(raw_path)
+    if target is None:
+        return jsonify({"error": "文件不存在或路径不可访问"}), 404
+
+    if target.is_file():
+        return send_file(
+            target,
+            as_attachment=as_attachment,
+            download_name=target.name,
+            conditional=True,
+        )
+
+    # 目录处理：如果目录下只有 1 个视频且无图片，直接返回该视频
+    files = sorted([p for p in target.rglob("*") if p.is_file()])
+    videos = [p for p in files if p.suffix.lower() in (".mp4", ".mov", ".webm")]
+    images = [p for p in files if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".gif")]
+    if len(videos) == 1 and not images:
+        return send_file(
+            videos[0],
+            as_attachment=as_attachment,
+            download_name=videos[0].name,
+            conditional=True,
+        )
+
+    if not files:
+        return jsonify({"error": "目录为空，没有可下载的文件"}), 404
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in files:
+            arcname = str(file_path.relative_to(target))
+            zf.write(file_path, arcname=arcname)
+    buf.seek(0)
+    return send_file(
+        buf,
+        mimetype="application/zip",
+        as_attachment=True,
+        download_name=f"{target.name}.zip",
+    )
+
+
+def _run_multi_urls_download_task(urls: list[str], save_root: Path):
+    """后台顺序下载多条抖音作品链接，实时更新 _task_state 进度。"""
+    client = DouyinClient()
+    completed = 0
+    failed = 0
+    _add_log(f"🚀 开始批量解析下载 {len(urls)} 条抖音链接...")
+
+    for idx, raw_url in enumerate(urls, start=1):
+        if _task_cancel_event.is_set():
+            _set_task_state(status="cancelled")
+            _add_log("⏹ 批量链接下载已取消")
+            return
+
+        _set_task_state(current_title=f"[{idx}/{len(urls)}] 正在解析 {raw_url[:48]}")
+        try:
+            final_url = client.resolve_share_url(raw_url)
+            aweme_id = DouyinClient.extract_aweme_id(final_url)
+            if not aweme_id:
+                raise ValueError("未能从链接提取作品 ID（批量直下仅支持单条视频/图集链接）")
+            detail = client.get_video_detail(aweme_id, share_url=final_url)
+            media_info = DouyinClient.parse_media_info(detail)
+            if not media_info.get("urls"):
+                raise ValueError("未获取到无水印下载地址")
+            _set_task_state(current_title=f"[{idx}/{len(urls)}] {media_info.get('title', aweme_id)[:40]}")
+            download_media(media_info, save_root)
+            completed += 1
+            _set_task_state(completed=completed, failed=failed)
+            _add_log(f"✅ [{idx}/{len(urls)}] 下载成功: {media_info.get('title', aweme_id)[:40]}")
+        except Exception as exc:
+            failed += 1
+            _set_task_state(completed=completed, failed=failed)
+            _add_log(f"❌ [{idx}/{len(urls)}] 下载失败 ({raw_url[:36]}): {exc}")
+
+    _set_task_state(status="completed", completed=completed, failed=failed)
+    _add_log(f"🎉 批量下载完成：成功 {completed}，失败 {failed}")
+
+
+@douyin_bp.route("/download-urls", methods=["POST"])
+def download_urls():
+    """批量下载多条抖音视频/图集链接（支持直接传多行分享文案）。"""
+    data = request.get_json() or {}
+    raw_urls = data.get("urls")
+    raw_text = data.get("text", "")
+
+    extracted: list[str] = []
+    seen: set[str] = set()
+
+    def _collect(text: str):
+        for m in re.findall(r"https?://[^\s<>\"'，。；！？【】（）\u4e00-\u9fff]+", text or ""):
+            cleaned = m.rstrip(").,;!?]}>:、…")
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                extracted.append(cleaned)
+
+    if isinstance(raw_urls, list):
+        for item in raw_urls:
+            if isinstance(item, str):
+                _collect(item)
+    if isinstance(raw_text, str) and raw_text.strip():
+        _collect(raw_text)
+
+    if not extracted:
+        return jsonify({"error": "未在输入中找到有效的抖音链接"}), 400
+
+    with _task_lock:
+        if _task_state["status"] == "running":
+            return jsonify({"error": "当前已有正在进行的下载任务，请等待完成或先取消"}), 400
+
+    _task_cancel_event.clear()
+    _reset_task_state(total=len(extracted), task_type="batch")
+    _set_task_state(status="running", current_title=f"准备下载 {len(extracted)} 条链接...")
+
+    thread = threading.Thread(
+        target=_run_multi_urls_download_task,
+        args=(extracted, get_douyin_dir()),
+        daemon=True,
+    )
+    thread.start()
+    return jsonify({
+        "message": f"已启动 {len(extracted)} 条链接的批量下载",
+        "task_started": True,
+        "total": len(extracted),
+    })
+
+
 @douyin_bp.route("/open-folder", methods=["POST"])
 def open_folder():
-    """在系统文件管理器中打开抖音下载目录或定位指定文件"""
+    """在系统文件管理器中打开抖音下载目录；容器/无桌面环境下返回可读宿主机路径提示。"""
     import subprocess
     import sys
+    from backend.runtime import desktop_available, host_path_hint
 
     data = request.get_json() or {}
     custom_path = data.get("path", "").strip()
 
-    target_path = Path(custom_path) if custom_path else DOUYIN_DIR
+    base_dir = get_douyin_dir()
+    target_path = Path(custom_path) if custom_path else base_dir
     if not target_path.exists():
-        if target_path.parent.exists():
-            target_path = target_path.parent
-        else:
-            target_path = DOUYIN_DIR
+        target_path = target_path.parent if target_path.parent.exists() else base_dir
     target_path.mkdir(parents=True, exist_ok=True)
+
+    if not desktop_available():
+        return jsonify({
+            "message": f"当前为无桌面/Docker 环境，文件保存在：{host_path_hint(target_path)}",
+            "path": host_path_hint(target_path),
+            "headless": True,
+        })
 
     path_str = str(target_path)
     try:
         if sys.platform == "darwin":
-            if target_path.is_file():
-                subprocess.run(["open", "-R", path_str])
-            else:
-                subprocess.run(["open", path_str])
+            subprocess.run(["open", "-R", path_str] if target_path.is_file() else ["open", path_str])
         elif sys.platform == "win32":
-            if target_path.is_file():
-                subprocess.run(["explorer", f"/select,{path_str}"])
-            else:
-                subprocess.run(["explorer", path_str])
+            subprocess.run(["explorer", f"/select,{path_str}"] if target_path.is_file() else ["explorer", path_str])
         else:
             subprocess.run(["xdg-open", path_str if target_path.is_dir() else str(target_path.parent)])
         return jsonify({"message": "已打开对应目录"})
@@ -4167,20 +4393,30 @@ def open_folder():
 
 @douyin_bp.route("/open-file", methods=["POST"])
 def open_file():
-    """在系统默认程序中打开特定的文件或文件夹"""
+    """在系统默认程序中打开文件；无桌面环境下返回网页播放/下载链接。"""
     import subprocess
     import sys
+    from backend.runtime import desktop_available, host_path_hint
 
     data = request.get_json() or {}
     path_str = data.get("path", "")
     if not path_str:
         return jsonify({"error": "路径不能为空"}), 400
 
-    try:
-        path = Path(path_str)
-        if not path.exists():
-            return jsonify({"error": "文件或文件夹不存在"}), 404
+    path = Path(path_str)
+    if not path.exists():
+        return jsonify({"error": "文件或文件夹不存在"}), 404
 
+    if not desktop_available():
+        encoded = urllib.parse.quote(str(path), safe="")
+        return jsonify({
+            "message": f"文件位于：{host_path_hint(path)}",
+            "headless": True,
+            "preview_url": f"/api/douyin/file?path={encoded}",
+            "download_url": f"/api/douyin/file?path={encoded}&download=1",
+        })
+
+    try:
         if sys.platform == "darwin":
             subprocess.run(["open", str(path)])
         elif sys.platform == "win32":
@@ -4190,91 +4426,6 @@ def open_file():
         return jsonify({"message": "已打开"})
     except Exception as e:
         return jsonify({"error": f"打开失败: {str(e)}"}), 500
-
-
-@douyin_bp.route("/search", methods=["GET"])
-def api_search():
-    keyword = request.args.get("keyword", "")
-    offset = int(request.args.get("offset", 0))
-    if not keyword:
-        return jsonify({"error": "关键字不能为空"}), 400
-    try:
-        api = DouyinClient()
-        
-        # 1. 自动检测是否为 raw sec_uid 或分享/主页链接
-        sec_uid = None
-        is_direct = False
-        kw_strip = keyword.strip()
-        
-        if kw_strip.startswith("MS4wLjAB") and len(kw_strip) > 40:
-            sec_uid = kw_strip
-            is_direct = True
-        elif kw_strip.startswith("http://") or kw_strip.startswith("https://") or "douyin.com" in kw_strip:
-            try:
-                final_url = api.resolve_share_url(kw_strip)
-                user_match = re.search(r"user/([A-Za-z0-9_\-]+)", final_url)
-                if not user_match:
-                    user_match = re.search(r"sec_user_id=([A-Za-z0-9_\-]+)", final_url)
-                if user_match:
-                    sec_uid = user_match.group(1)
-                    is_direct = True
-            except Exception as e:
-                _add_log(f"⚠️ 解析搜索链接失败: {e}")
-
-        if is_direct and sec_uid:
-            try:
-                detail = api.get_user_detail(sec_uid)
-                if detail and detail.get("user"):
-                    return jsonify({
-                        "status_code": 0,
-                        "user_list": [{
-                            "user_info": detail["user"]
-                        }],
-                        "has_more": 0
-                    })
-            except Exception as e:
-                return jsonify({"error": f"直接获取博主详情失败: {str(e)}"}), 500
-
-        # 2. 模糊搜索并处理验证拦截 fallback
-        res = api.search_user(keyword, offset)
-        if isinstance(res, dict) and res.get("search_nil_info", {}).get("search_nil_type") == "verify_check":
-            return jsonify({
-                "error": "由于抖音安全验证拦截，无法进行模糊搜索。请直接复制该博主的「主页链接」或「sec_uid」在此搜索，我们将自动解析并跳转！"
-            }), 400
-
-        # 3. 补全搜索结果中的博主作品数、粉丝数等数据 (抖音搜索接口默认不返回 aweme_count)
-        user_list = res.get("user_list") if isinstance(res, dict) else []
-        if isinstance(user_list, list) and user_list:
-            from concurrent.futures import ThreadPoolExecutor
-
-            def _enrich_user(item):
-                if not isinstance(item, dict):
-                    return
-                user_info = item.get("user_info") if isinstance(item.get("user_info"), dict) else item
-                sec_uid = user_info.get("sec_uid")
-                # 如果 aweme_count 为 0 或未提供，通过详情接口补全
-                if sec_uid and not user_info.get("aweme_count"):
-                    try:
-                        u_res = api.get_user_detail(sec_uid)
-                        if u_res and isinstance(u_res.get("user"), dict):
-                            real_user = u_res["user"]
-                            if "aweme_count" in real_user:
-                                user_info["aweme_count"] = real_user["aweme_count"]
-                            if "follower_count" in real_user and not user_info.get("follower_count"):
-                                user_info["follower_count"] = real_user["follower_count"]
-                            if "total_favorited" in real_user and not user_info.get("total_favorited"):
-                                user_info["total_favorited"] = real_user["total_favorited"]
-                            if "following_count" in real_user and not user_info.get("following_count"):
-                                user_info["following_count"] = real_user["following_count"]
-                    except Exception:
-                        pass
-
-            with ThreadPoolExecutor(max_workers=min(len(user_list), 6)) as executor:
-                list(executor.map(_enrich_user, user_list))
-
-        return jsonify(res)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
 
 
 @douyin_bp.route("/user-detail", methods=["GET"])
@@ -4288,27 +4439,6 @@ def api_user_detail():
         if isinstance(res, dict) and "user" in res:
             self_sec_uid = api.get_self_sec_uid()
             res["user"]["is_self"] = (sec_uid == self_sec_uid)
-        return jsonify(res)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@douyin_bp.route("/feed", methods=["GET"])
-def api_feed():
-    count = int(request.args.get("count", 10))
-    cursor = int(request.args.get("cursor", 0))
-    try:
-        api = DouyinClient()
-        res = api.get_recommended_feed(count, cursor)
-        if isinstance(res, dict):
-            if res.get("aweme_list") is None:
-                res["aweme_list"] = []
-            if res.get("has_more") is not None:
-                res["has_more"] = res["has_more"] if isinstance(res["has_more"], bool) else int(res["has_more"]) == 1
-            else:
-                res["has_more"] = False
-            if res.get("max_cursor") is None:
-                res["max_cursor"] = res.get("cursor") or 0
         return jsonify(res)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -4414,82 +4544,30 @@ def api_collected():
         return jsonify({"error": str(e)}), 500
 
 
-@douyin_bp.route("/collects/list", methods=["GET"])
-def api_collects_list():
-    cursor = int(request.args.get("cursor", 0))
-    count = int(request.args.get("count", 20))
-    try:
-        api = DouyinClient()
-        res = api.get_collect_folders(cursor, count)
-        if isinstance(res, dict):
-            next_cursor = res.get("cursor") if res.get("cursor") is not None else res.get("max_cursor", 0)
-            res["max_cursor"] = next_cursor
-            if res.get("has_more") is not None:
-                res["has_more"] = res["has_more"] if isinstance(res["has_more"], bool) else int(res["has_more"]) == 1
-            else:
-                res["has_more"] = False
-        return jsonify(res)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@douyin_bp.route("/collects/video/list", methods=["GET"])
-def api_collects_video_list():
-    collect_id = request.args.get("collect_id", "")
-    cursor = int(request.args.get("cursor", 0))
-    count = int(request.args.get("count", 18))
-    if not collect_id:
-        return jsonify({"error": "collect_id 不能为空"}), 400
-    try:
-        api = DouyinClient()
-        res = api.get_collect_folder_videos(collect_id, cursor, count)
-        if isinstance(res, dict):
-            next_cursor = res.get("cursor") if res.get("cursor") is not None else res.get("max_cursor", 0)
-            res["max_cursor"] = next_cursor
-            if res.get("has_more") is not None:
-                res["has_more"] = res["has_more"] if isinstance(res["has_more"], bool) else int(res["has_more"]) == 1
-            else:
-                res["has_more"] = False
-        return jsonify(res)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@douyin_bp.route("/collects/mixes", methods=["GET"])
-def api_collects_mixes():
-    cursor = int(request.args.get("cursor", 0))
-    count = int(request.args.get("count", 18))
-    try:
-        api = DouyinClient()
-        res = api.get_collected_mixes(cursor, count)
-        if isinstance(res, dict):
-            next_cursor = res.get("cursor") if res.get("cursor") is not None else res.get("max_cursor", 0)
-            res["max_cursor"] = next_cursor
-            if res.get("has_more") is not None:
-                res["has_more"] = res["has_more"] if isinstance(res["has_more"], bool) else int(res["has_more"]) == 1
-            else:
-                res["has_more"] = False
-        return jsonify(res)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
 @douyin_bp.route("/open-parent", methods=["POST"])
 def open_parent():
-    """打开文件或文件夹所在的父目录并选中当前文件"""
+    """打开文件或文件夹所在的父目录；无桌面环境下返回宿主机路径提示。"""
     import subprocess
     import sys
+    from backend.runtime import desktop_available, host_path_hint
 
     data = request.get_json() or {}
     path_str = data.get("path", "")
     if not path_str:
         return jsonify({"error": "路径不能为空"}), 400
 
+    path = Path(path_str)
+    if not path.exists():
+        return jsonify({"error": "文件或文件夹不存在"}), 404
+
+    if not desktop_available():
+        return jsonify({
+            "message": f"当前为无桌面/Docker 环境，文件位于：{host_path_hint(path)}",
+            "path": host_path_hint(path),
+            "headless": True,
+        })
+
     try:
-        path = Path(path_str)
-        if not path.exists():
-            return jsonify({"error": "文件或文件夹不存在"}), 404
-            
         if path.is_file():
             if sys.platform == "darwin":
                 subprocess.run(["open", "-R", str(path)])

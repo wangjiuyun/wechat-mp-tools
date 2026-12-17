@@ -1,89 +1,98 @@
+/**
+ * 抖音登录页面 — 支持网页内无头扫码登录 + 手动 Cookie 配置
+ */
 const DyLoginComponent = {
     settings: {},
+    statusTimer: null,
 
     render() {
         return `
             <div class="page-header">
-                <h2 class="page-title">抖音扫码登录</h2>
-                <p style="color: var(--text-secondary); margin-top: 8px;">扫码登录或手动配置 Cookie，以获取完整的抖音下载和浏览功能</p>
+                <h2 class="page-title">🔑 抖音账号登录</h2>
+                <p style="color: var(--text-secondary); margin-top: 8px;">直接用抖音 App 扫描网页中的二维码即可自动获取登录凭证，无需手动抓包（公开单条视频不登录也可直接下载）</p>
             </div>
 
-            <div class="card login-card" style="max-width: 520px; margin: 40px auto; text-align: center;">
+            <div class="card login-card" style="max-width: 540px; margin: 28px auto; text-align: center;">
                 <div class="card-body">
-                    <div id="dy-login-status" style="margin: 30px 0; font-size: 1.1rem; color: var(--text-primary);">
-                        点击下方按钮开始登录流程
+                    <div id="dy-account-card" style="display: none; margin-bottom: 20px; padding: 16px; background: rgba(34, 197, 94, 0.08); border: 1px solid rgba(34, 197, 94, 0.25); border-radius: 12px;">
+                        <div style="display: flex; align-items: center; justify-content: center; gap: 14px;">
+                            <img id="dy-account-avatar" src="" alt="头像" style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; display: none; border: 2px solid var(--success);" />
+                            <div style="text-align: left;">
+                                <div style="font-weight: 600; color: var(--text-primary); font-size: 1rem;" id="dy-account-name">已登录</div>
+                                <div style="font-size: 0.82rem; color: var(--text-muted);" id="dy-account-sub">抖音 Cookie 有效</div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div id="dy-login-hint" style="display: none; margin: 20px 0; padding: 16px; background: var(--bg-secondary); border-radius: 8px; color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6;">
-                        <p style="margin: 0 0 8px 0;">📱 <strong>登录步骤：</strong></p>
-                        <ol style="text-align: left; margin: 0; padding-left: 20px;">
-                            <li>在弹出的浏览器窗口中点击"登录"按钮</li>
-                            <li>使用抖音 App 扫描二维码</li>
-                            <li>在手机上确认登录</li>
-                            <li>登录成功后会自动保存 Cookie</li>
-                        </ol>
+                    <div id="dy-login-status" style="margin: 18px 0; font-size: 1rem; color: var(--text-primary);">
+                        点击下方按钮获取登录二维码
                     </div>
 
-                    <div style="display: flex; gap: 12px; justify-content: center; margin-top: 24px;">
-                        <button id="btn-dy-start-login" class="btn btn-primary" style="padding: 12px 32px; font-size: 1.1rem; border-radius: 8px;">
-                            <svg viewBox="0 0 24 24" fill="none" style="width: 20px; height: 20px; margin-right: 8px; display: inline-block; vertical-align: text-bottom;">
-                                <path d="M15 3H19C20.1 3 21 3.9 21 5V19C21 20.1 20.1 21 19 21H15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                <polyline points="10,17 15,12 10,7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                <line x1="15" y1="12" x2="3" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                            开始扫码登录
+                    <div id="dy-qr-container" style="display: none; margin: 16px auto; max-width: 340px;">
+                        <div style="background: #fff; padding: 12px; border-radius: 12px; display: inline-block; box-shadow: 0 6px 24px rgba(0,0,0,0.25);">
+                            <img id="dy-qr-img" src="" alt="抖音登录二维码" style="max-width: 100%; max-height: 300px; display: block; border-radius: 6px;" />
+                        </div>
+                        <p style="margin-top: 10px; font-size: 0.85rem; color: var(--text-secondary);">
+                            打开手机 <strong>抖音 App</strong> → 扫一扫 → 在手机上确认登录
+                        </p>
+                    </div>
+
+                    <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px;">
+                        <button id="btn-dy-start-login" class="btn btn-primary" style="padding: 10px 26px; font-size: 1rem; border-radius: 8px;">
+                            📱 获取扫码二维码
                         </button>
-
-                        <button id="btn-dy-cancel-login" class="btn btn-secondary" style="padding: 12px 32px; font-size: 1.1rem; border-radius: 8px; display: none;">
-                            <svg viewBox="0 0 24 24" fill="none" style="width: 20px; height: 20px; margin-right: 8px; display: inline-block; vertical-align: text-bottom;">
-                                <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                                <line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                            </svg>
-                            取消登录
+                        <button id="btn-dy-cancel-login" class="btn btn-secondary" style="padding: 10px 22px; font-size: 1rem; border-radius: 8px; display: none;">
+                            取消扫码
+                        </button>
+                        <button id="btn-dy-logout" class="btn btn-secondary" style="padding: 10px 20px; font-size: 0.95rem; border-radius: 8px; display: none; color: var(--error);">
+                            退出登录
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- 手动配置 Cookie 卡片 -->
-            <div class="card" style="max-width: 520px; margin: 24px auto;">
-                <div class="card-header">
-                    <h3 class="card-title">⚙️ 手动填入 Cookie (高级)</h3>
-                </div>
-                <div class="card-body" style="padding: 0 var(--spacing-md) var(--spacing-md);">
-                    <div class="form-group" style="margin-top: var(--spacing-md); text-align: left;">
+            <!-- 手动配置 Cookie 卡片（兜底方式） -->
+            <div class="card" style="max-width: 540px; margin: 20px auto;">
+                <details id="dy-manual-cookie-details">
+                    <summary style="cursor: pointer; font-weight: 600; color: var(--text-primary); padding: 4px 0;">
+                        ⚙️ 手动粘贴 Cookie（扫码遇到验证码时的备用方式）
+                    </summary>
+                    <div class="form-group" style="margin-top: 14px; text-align: left;">
                         <label class="form-label" style="color: var(--text-primary); font-weight: 500;">抖音网页版 Cookie 字符串</label>
-                        <textarea id="dy-cookie-textarea" class="form-input" style="height: 100px; font-family: monospace; font-size: 0.85rem; resize: vertical; border-radius: 8px;" placeholder="点击上面按钮自动获取，或者在此手动粘贴您的抖音 Cookie..."></textarea>
-                        <div class="form-hint" style="margin-top: 6px;">Cookie 优先级最高。手动粘贴并保存 Cookie 后将立即生效。</div>
+                        <textarea id="dy-cookie-textarea" class="form-input" style="height: 96px; font-family: monospace; font-size: 0.84rem; resize: vertical; border-radius: 8px;" placeholder="在浏览器登录 douyin.com 后，按 F12 → Network 复制请求头里的 Cookie 粘贴到此处..."></textarea>
                     </div>
-
-                    <div style="display: flex; gap: var(--spacing-sm); justify-content: flex-end; margin-top: var(--spacing-md);">
+                    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px;">
                         <button class="btn btn-secondary" onclick="DyLoginComponent.clearCookie()" style="padding: 8px 16px; border-radius: 8px;">清空</button>
                         <button class="btn btn-primary" onclick="DyLoginComponent.saveCookie()" style="padding: 8px 20px; border-radius: 8px;">💾 保存凭证</button>
                     </div>
-                </div>
+                </details>
             </div>
         `;
     },
 
     init() {
-        this.statusTimer = null;
-        this.statusText = document.getElementById('dy-login-status');
-        this.loginHint = document.getElementById('dy-login-hint');
-        this.startBtn = document.getElementById('btn-dy-start-login');
-        this.cancelBtn = document.getElementById('btn-dy-cancel-login');
+        this.stopPolling();
+        document.getElementById('btn-dy-start-login')?.addEventListener('click', () => this.startLogin());
+        document.getElementById('btn-dy-cancel-login')?.addEventListener('click', () => this.cancelLogin());
+        document.getElementById('btn-dy-logout')?.addEventListener('click', () => this.logout());
 
-        if (this.startBtn) {
-            this.startBtn.addEventListener('click', () => this.startLogin());
-        }
-
-        if (this.cancelBtn) {
-            this.cancelBtn.addEventListener('click', () => this.cancelLogin());
-        }
-
-        // 初始化时检查一次状态并加载 Cookie
         this.checkStatus();
         this.loadSettings();
+    },
+
+    stopPolling() {
+        if (this.statusTimer) {
+            clearInterval(this.statusTimer);
+            this.statusTimer = null;
+        }
+    },
+
+    onHide() {
+        this.stopPolling();
+    },
+
+    destroy() {
+        this.stopPolling();
     },
 
     async loadSettings() {
@@ -91,9 +100,7 @@ const DyLoginComponent = {
             const data = await API.settings.get();
             this.settings = data;
             const textarea = document.getElementById('dy-cookie-textarea');
-            if (textarea) {
-                textarea.value = data.douyin_cookie || '';
-            }
+            if (textarea) textarea.value = data.douyin_cookie || '';
         } catch (err) {
             console.error('Failed to load settings:', err);
         }
@@ -102,258 +109,173 @@ const DyLoginComponent = {
     async saveCookie() {
         const textarea = document.getElementById('dy-cookie-textarea');
         const cookieVal = textarea ? textarea.value.trim() : '';
-
         try {
             const settings = await API.settings.get();
             settings.douyin_cookie = cookieVal;
             await API.settings.save(settings);
-            Toast.show('抖音 Cookie 保存成功！', 'success');
-            this.settings = settings;
-            
-            // 刷新全局状态
+            Toast.success('抖音 Cookie 已保存');
             if (window.App && typeof App.checkAuthStatus === 'function') {
                 await App.checkAuthStatus();
             }
-            this.checkStatus(); // 刷新登录态显示
+            await this.checkStatus();
         } catch (err) {
-            Toast.show('保存失败: ' + err.message, 'error');
+            Toast.error('保存失败: ' + err.message);
         }
     },
 
     async clearCookie() {
         Modal.confirm('清除 Cookie 凭证', '确定要清除已保存的抖音 Cookie 凭证吗？', async () => {
-            try {
-                const settings = await API.settings.get();
-                settings.douyin_cookie = '';
-                await API.settings.save(settings);
-                Toast.show('抖音 Cookie 凭证已清空', 'success');
-                this.settings = settings;
-                const textarea = document.getElementById('dy-cookie-textarea');
-                if (textarea) textarea.value = '';
-                
-                // 刷新全局状态
-                if (window.App && typeof App.checkAuthStatus === 'function') {
-                    await App.checkAuthStatus();
-                }
-                this.checkStatus();
-            } catch (err) {
-                Toast.show('操作失败: ' + err.message, 'error');
-            }
+            await this.logout();
         });
     },
 
-    async startLogin() {
+    async logout() {
         try {
-            this.startBtn.disabled = true;
-            this.cancelBtn.style.display = 'inline-flex';
-            this.cancelBtn.disabled = false;
-            this.statusText.textContent = "正在初始化浏览器，请稍候...";
-            this.statusText.style.color = "var(--text-primary)";
-            this.loginHint.style.display = 'none';
-
-            const res = await API.douyin.auth.start();
-            Toast.show(res.message, 'success');
-
-            // 启动轮询并立即检查一次状态
-            if (this.statusTimer) clearInterval(this.statusTimer);
-            this.statusTimer = setInterval(() => this.checkStatus(), 1500);
-            this.checkStatus();
+            await API.douyin.auth.logout();
+            const textarea = document.getElementById('dy-cookie-textarea');
+            if (textarea) textarea.value = '';
+            Toast.success('已退出抖音登录');
+            if (window.App && typeof App.checkAuthStatus === 'function') {
+                await App.checkAuthStatus();
+            }
+            await this.checkStatus();
         } catch (err) {
-            Toast.show(err.message, 'error');
-            this.startBtn.disabled = false;
-            this.cancelBtn.style.display = 'none';
-            this.statusText.textContent = "启动失败: " + err.message;
-            this.statusText.style.color = "var(--error)";
+            Toast.error('退出失败: ' + err.message);
+        }
+    },
+
+    async startLogin() {
+        const startBtn = document.getElementById('btn-dy-start-login');
+        const cancelBtn = document.getElementById('btn-dy-cancel-login');
+        const statusEl = document.getElementById('dy-login-status');
+        const qrContainer = document.getElementById('dy-qr-container');
+
+        try {
+            if (startBtn) startBtn.disabled = true;
+            if (cancelBtn) {
+                cancelBtn.style.display = 'inline-flex';
+                cancelBtn.disabled = false;
+            }
+            if (qrContainer) qrContainer.style.display = 'none';
+            if (statusEl) {
+                statusEl.textContent = '⏳ 正在后台加载抖音登录二维码，约需 3~5 秒...';
+                statusEl.style.color = 'var(--text-primary)';
+            }
+
+            await API.douyin.auth.start();
+            this.stopPolling();
+            this.statusTimer = setInterval(() => this.checkStatus(), 1500);
+            setTimeout(() => this.checkStatus(), 800);
+        } catch (err) {
+            Toast.error(err.message);
+            if (startBtn) startBtn.disabled = false;
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            if (statusEl) {
+                statusEl.textContent = '❌ 启动失败: ' + err.message;
+                statusEl.style.color = 'var(--error)';
+            }
         }
     },
 
     async cancelLogin() {
+        const startBtn = document.getElementById('btn-dy-start-login');
+        const cancelBtn = document.getElementById('btn-dy-cancel-login');
+        const qrContainer = document.getElementById('dy-qr-container');
+        const statusEl = document.getElementById('dy-login-status');
+
         try {
-            this.cancelBtn.disabled = true;
-            const res = await API.douyin.auth.cancel();
-            Toast.show(res.message, 'info');
-
-            // 停止轮询
-            if (this.statusTimer) {
-                clearInterval(this.statusTimer);
-                this.statusTimer = null;
+            if (cancelBtn) cancelBtn.disabled = true;
+            await API.douyin.auth.cancel();
+            this.stopPolling();
+            if (startBtn) startBtn.disabled = false;
+            if (cancelBtn) {
+                cancelBtn.style.display = 'none';
+                cancelBtn.disabled = false;
             }
-
-            // 重置 UI
-            this.startBtn.disabled = false;
-            this.cancelBtn.style.display = 'none';
-            this.cancelBtn.disabled = false;
-            this.loginHint.style.display = 'none';
-            this.statusText.textContent = "登录已取消";
-            this.statusText.style.color = "var(--text-secondary)";
+            if (qrContainer) qrContainer.style.display = 'none';
+            if (statusEl) {
+                statusEl.textContent = '已取消扫码登录';
+                statusEl.style.color = 'var(--text-secondary)';
+            }
         } catch (err) {
-            Toast.show(err.message, 'error');
-            this.cancelBtn.disabled = false;
+            Toast.error(err.message);
+            if (cancelBtn) cancelBtn.disabled = false;
         }
     },
 
     async checkStatus() {
+        const startBtn = document.getElementById('btn-dy-start-login');
+        const cancelBtn = document.getElementById('btn-dy-cancel-login');
+        const logoutBtn = document.getElementById('btn-dy-logout');
+        const statusEl = document.getElementById('dy-login-status');
+        const qrContainer = document.getElementById('dy-qr-container');
+        const qrImg = document.getElementById('dy-qr-img');
+        const accountCard = document.getElementById('dy-account-card');
+        const accountAvatar = document.getElementById('dy-account-avatar');
+        const accountName = document.getElementById('dy-account-name');
+        const accountSub = document.getElementById('dy-account-sub');
+
         try {
             const data = await API.douyin.auth.status();
-            const logoutBtn = document.getElementById('btn-dy-logout');
 
             if (data.status === 'scanning') {
-                this.startBtn.disabled = true;
-                this.cancelBtn.style.display = 'inline-flex';
-                this.cancelBtn.disabled = false;
-                this.statusText.textContent = data.message || "请在浏览器窗口中扫码...";
-                this.statusText.style.color = "var(--primary)";
-                this.loginHint.style.display = 'block';
-                if (logoutBtn) logoutBtn.style.display = 'none';
-            } else if (data.status === 'success') {
-                this.loginHint.style.display = 'none';
-                
+                if (startBtn) startBtn.disabled = true;
+                if (cancelBtn) cancelBtn.style.display = 'inline-flex';
+                if (accountCard) accountCard.style.display = 'none';
+                if (statusEl) {
+                    statusEl.textContent = data.message || '请使用抖音 App 扫码登录';
+                    statusEl.style.color = 'var(--primary)';
+                }
+                if (data.qrcode && qrContainer && qrImg) {
+                    qrImg.src = data.qrcode;
+                    qrContainer.style.display = 'block';
+                }
+                return;
+            }
+
+            // 非 scanning 状态停止轮询
+            this.stopPolling();
+            if (startBtn) startBtn.disabled = false;
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            if (qrContainer) qrContainer.style.display = 'none';
+
+            if (data.logged_in) {
                 const info = data.account_info || {};
-                this.statusText.innerHTML = `
-                    <div style="text-align: center; margin-bottom: var(--spacing-md);">
-                        <p style="color: var(--success); font-weight: 600; font-size: 1.2rem; margin-bottom: 20px;">✅ 抖音登录成功，Cookie 已就绪</p>
-                        ${info.nickname ? `
-                        <div class="douyin-profile-card animate-fade-in" style="display: flex; align-items: center; gap: 16px; max-width: 380px; margin: 0 auto; padding: 18px; background: rgba(29, 29, 31, 0.03); border-radius: 16px; border: 1px solid var(--border-color); text-align: left; box-shadow: var(--shadow-sm);">
-                            ${info.avatar ? `
-                                <img src="${info.avatar}" alt="Avatar" style="width: 64px; height: 64px; border-radius: 50%; border: 2px solid white; box-shadow: var(--shadow-sm); object-fit: cover;" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-                                <div style="display: none; width: 64px; height: 64px; border-radius: 50%; background: #fe2c55; color: white; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: 800; border: 2px solid white; box-shadow: var(--shadow-sm);">${info.nickname.charAt(0)}</div>
-                            ` : `
-                                <div style="width: 64px; height: 64px; border-radius: 50%; background: #fe2c55; color: white; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: 800; border: 2px solid white; box-shadow: var(--shadow-sm);">${info.nickname.charAt(0)}</div>
-                            `}
-                            <div style="flex: 1; overflow: hidden;">
-                                <h4 style="margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--text-primary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${info.nickname}</h4>
-                                <p style="margin: 4px 0 0 0; font-size: 0.82rem; color: var(--text-muted);">抖音号: ${info.unique_id || '未设定'}</p>
-                                ${info.signature ? `<p style="margin: 4px 0 0 0; font-size: 0.78rem; color: var(--text-secondary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;" title="${info.signature}">${info.signature}</p>` : ''}
-                            </div>
-                        </div>
-                        ` : `
-                        <p style="color: var(--text-secondary);">登录凭证有效，但未能获取个人资料</p>
-                        `}
-                    </div>
-                `;
-                this.statusText.style.color = "var(--text-primary)";
-                this.startBtn.disabled = false;
-                this.startBtn.innerHTML = `
-                    <svg viewBox="0 0 24 24" fill="none" style="width: 20px; height: 20px; margin-right: 8px; display: inline-block; vertical-align: text-bottom;">
-                        <path d="M15 3H19C20.1 3 21 3.9 21 5V19C21 20.1 20.1 21 19 21H15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        <polyline points="10,17 15,12 10,7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        <line x1="15" y1="12" x2="3" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    重新登录
-                `;
-                this.cancelBtn.style.display = 'none';
-
-                // 显示一键退出登录按钮
-                if (!logoutBtn) {
-                    const newLogoutBtn = document.createElement('button');
-                    newLogoutBtn.id = 'btn-dy-logout';
-                    newLogoutBtn.className = 'btn btn-danger';
-                    newLogoutBtn.style.padding = '12px 32px';
-                    newLogoutBtn.style.fontSize = '1.1rem';
-                    newLogoutBtn.style.borderRadius = '8px';
-                    newLogoutBtn.innerHTML = `
-                        <svg viewBox="0 0 24 24" fill="none" style="width: 20px; height: 20px; margin-right: 8px; display: inline-block; vertical-align: text-bottom;">
-                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <polyline points="16 17 21 12 16 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <line x1="21" y1="12" x2="9" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        退出登录
-                    `;
-                    newLogoutBtn.addEventListener('click', () => this.logout());
-                    this.startBtn.parentNode.appendChild(newLogoutBtn);
-                } else {
-                    logoutBtn.style.display = 'inline-flex';
+                if (accountCard) accountCard.style.display = 'block';
+                if (accountName) accountName.textContent = info.nickname || '已登录抖音';
+                if (accountSub) accountSub.textContent = info.unique_id ? `抖音号: ${info.unique_id}` : 'Cookie 有效，可使用全部下载功能';
+                if (accountAvatar) {
+                    if (info.avatar) {
+                        accountAvatar.src = info.avatar;
+                        accountAvatar.style.display = 'block';
+                    } else {
+                        accountAvatar.style.display = 'none';
+                    }
                 }
-
-                if (this.statusTimer) {
-                    clearInterval(this.statusTimer);
-                    this.statusTimer = null;
+                if (statusEl) {
+                    statusEl.textContent = '✅ 已登录，可直接前往「解析下载」或「用户主页」';
+                    statusEl.style.color = 'var(--success)';
                 }
+                if (logoutBtn) logoutBtn.style.display = 'inline-flex';
+                if (startBtn) startBtn.textContent = '🔄 重新扫码切换账号';
 
-                // 刷新全局状态
+                this.loadSettings();
                 if (window.App && typeof App.checkAuthStatus === 'function') {
                     App.checkAuthStatus();
                 }
-            } else if (data.status === 'error' || data.status === 'expired') {
-                this.loginHint.style.display = 'none';
-                this.statusText.textContent = `❌ ${data.message}`;
-                this.statusText.style.color = "var(--error)";
-                this.startBtn.disabled = false;
-                this.cancelBtn.style.display = 'none';
-                if (logoutBtn) logoutBtn.style.display = 'none';
-
-                if (this.statusTimer) {
-                    clearInterval(this.statusTimer);
-                    this.statusTimer = null;
-                }
-            } else if (data.status === 'cancelled') {
-                this.loginHint.style.display = 'none';
-                this.statusText.textContent = "登录已取消";
-                this.statusText.style.color = "var(--text-secondary)";
-                this.startBtn.disabled = false;
-                this.cancelBtn.style.display = 'none';
-                if (logoutBtn) logoutBtn.style.display = 'none';
-
-                if (this.statusTimer) {
-                    clearInterval(this.statusTimer);
-                    this.statusTimer = null;
-                }
             } else {
-                // idle
-                this.loginHint.style.display = 'none';
-                this.startBtn.disabled = false;
-                this.cancelBtn.style.display = 'none';
+                if (accountCard) accountCard.style.display = 'none';
                 if (logoutBtn) logoutBtn.style.display = 'none';
+                if (startBtn) startBtn.textContent = '📱 获取扫码二维码';
+                if (statusEl) {
+                    statusEl.textContent = data.status === 'error'
+                        ? ('❌ ' + (data.message || '登录失败'))
+                        : (data.message || '未登录，点击下方按钮获取二维码');
+                    statusEl.style.color = data.status === 'error' ? 'var(--error)' : 'var(--text-secondary)';
+                }
             }
         } catch (err) {
-            console.error('Check dy auth status error:', err);
+            console.error('Check Douyin auth status error:', err);
         }
     },
-
-    async logout() {
-        Modal.confirm('退出抖音登录', '确定要退出抖音登录吗？退出后需要重新扫码获取 Cookie。', async () => {
-            try {
-                const logoutBtn = document.getElementById('btn-dy-logout');
-                if (logoutBtn) logoutBtn.disabled = true;
-                
-                const res = await fetch('/api/douyin-auth/logout', { method: 'POST' });
-                const data = await res.json();
-                
-                Toast.show(data.message, 'success');
-                
-                // 重置 UI 到 idle
-                this.statusText.innerHTML = "点击下方按钮开始登录流程";
-                this.statusText.style.color = "var(--text-secondary)";
-                this.startBtn.disabled = false;
-                this.startBtn.innerHTML = `
-                    <svg viewBox="0 0 24 24" fill="none" style="width: 20px; height: 20px; margin-right: 8px; display: inline-block; vertical-align: text-bottom;">
-                        <path d="M15 3H19C20.1 3 21 3.9 21 5V19C21 20.1 20.1 21 19 21H15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        <polyline points="10,17 15,12 10,7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        <line x1="15" y1="12" x2="3" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    开始扫码登录
-                `;
-                if (logoutBtn) {
-                    logoutBtn.style.display = 'none';
-                    logoutBtn.disabled = false;
-                }
-                
-                // 刷新全局状态
-                if (window.App && typeof App.checkAuthStatus === 'function') {
-                    await App.checkAuthStatus();
-                }
-            } catch (err) {
-                Toast.show(err.message, 'error');
-                const logoutBtn = document.getElementById('btn-dy-logout');
-                if (logoutBtn) logoutBtn.disabled = false;
-            }
-        });
-    },
-
-    destroy() {
-        if (this.statusTimer) {
-            clearInterval(this.statusTimer);
-            this.statusTimer = null;
-        }
-    }
 };
