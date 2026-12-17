@@ -4,11 +4,6 @@ const LinkWorkspace = {
     configs() {
         return {
             dy_parse: {platform:'douyin', name:'抖音', input:'dy-url-input', api:API.douyin, history:'/api/douyin/history', route:'dy_downloads', parse:()=>DyParsePage.detectUrl()},
-            ks_parse: {platform:'kuaishou', name:'快手', input:'ks-url-input', api:API.kuaishou, history:'/api/kuaishou/history', route:'ks_downloads', parse:()=>KsParsePage.parseUrl()},
-            xhs_download: {platform:'xhs', name:'小红书', input:'xhs-urls-input', api:API.xhs, history:'/api/xhs/history?limit=100', route:'xhs_history', batch:true, start:'btn-xhs-start-download', parse:()=>XhsDownloadPage.parsePreview(), status:id=>API.xhs.downloadStatus(id), cancel:id=>API.xhs.cancelDownload(id)},
-            bili_download: {platform:'bili', name:'B站', input:'bili-urls-input', api:API.bili, history:'/api/bilibili/history', route:'bili_history', batch:true, start:'btn-bili-start-download', parse:()=>BiliDownloadPage.parsePreview(), status:()=>API.bili.progress(), cancel:()=>API.bili.cancelDownload()},
-            download: {platform:'wechat', name:'公众号', input:'url-input', api:API.articles, history:'/api/articles/history?limit=100', route:'history', batch:true, start:'btn-url-download', status:id=>API.articles.downloadStatus(id), cancel:id=>API.articles.cancelDownload(id)},
-            channels: {platform:'channels', name:'视频号', input:'channels-url-input', api:API.channels, history:'/api/channels/history', route:'channels_history', parse:()=>ChannelsPage.fetchProfile(), status:id=>API.channels.getDownloadStatus(id), cancel:id=>API.channels.cancelDownload(id)}
         };
     },
     esc(v) { return String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); },
@@ -90,8 +85,7 @@ const LinkWorkspace = {
         this.tick();
         if(st.input.value.trim())this.parseInput(st);
     },
-    mediaPreferencePages: new Set(['dy_parse','dy_user','dy_liked','dy_collections','dy_recommend','dy_search',
-        'ks_parse','ks_user','xhs_download','xhs_notes','bili_download','bili_videos','channels','channels_user']),
+    mediaPreferencePages: new Set(['dy_parse', 'dy_user']),
     mountMediaPreferences(key, root) {
         if(!this.mediaPreferencePages.has(key))return;
         if(!root.querySelector('.lw-use-folders')){

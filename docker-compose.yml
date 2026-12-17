@@ -1,0 +1,17 @@
+services:
+  douyin-downloader:
+    build: .
+    container_name: douyin-downloader
+    restart: unless-stopped
+    ports:
+      - "8040:5200"
+    volumes:
+      # 持久化配置、登录 Cookie、下载历史及下载的视频文件（./data/douyin_downloads）
+      - ./data:/app/data
+    environment:
+      - TZ=Asia/Shanghai
+      - HOST_DATA_DIR=./data
+      # 可选：取消注释以启用 Web 访问密码保护
+      # - ADMIN_PASSWORD=changeme
+    # 为 Playwright Chromium 提供足够的共享内存，避免高分辨率页面崩溃
+    shm_size: "1gb"

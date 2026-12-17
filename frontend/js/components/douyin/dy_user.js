@@ -33,8 +33,8 @@ const DyUserPage = {
                                 </h3>
                                 <span id="dy-user-fav-count" class="badge" style="background: rgba(254, 44, 85, 0.1); color: var(--primary); border: 1px solid rgba(254, 44, 85, 0.2); font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: 500;">已收藏 0 位</span>
                             </div>
-                            <button class="btn btn-secondary btn-sm" onclick="Router.navigate('dy_search')" style="font-size: 0.85rem; padding: 6px 12px; font-weight: 500; display: flex; align-items: center; gap: 6px;">
-                                ➕ 搜索/添加新作者
+                            <button class="btn btn-secondary btn-sm" onclick="Router.navigate('dy_parse')" style="font-size: 0.85rem; padding: 6px 12px; font-weight: 500; display: flex; align-items: center; gap: 6px;">
+                                🔗 去解析主页链接
                             </button>
                         </div>
 
@@ -56,9 +56,9 @@ const DyUserPage = {
                                 </svg>
                             </div>
                             <div class="empty-state-title" style="font-size: 1.05rem; font-weight: 600; color: var(--text-primary);">暂无收藏的作者</div>
-                            <div class="empty-state-desc" style="color: var(--text-muted); font-size: 0.85rem; margin-top: 6px;">在“搜索用户”中找到喜欢的创作者并添加收藏，即可在此快速访问主页。</div>
-                            <button class="btn btn-primary" onclick="Router.navigate('dy_search')" style="margin-top: 16px; padding: 8px 18px; font-size: 0.88rem;">
-                                🔍 前往搜索用户
+                            <div class="empty-state-desc" style="color: var(--text-muted); font-size: 0.85rem; margin-top: 6px;">在“解析下载”中粘贴抖音用户主页链接即可快速访问并收藏作者。</div>
+                            <button class="btn btn-primary" onclick="Router.navigate('dy_parse')" style="margin-top: 16px; padding: 8px 18px; font-size: 0.88rem;">
+                                🔗 前往解析下载
                             </button>
                         </div>
                     </div>

@@ -372,11 +372,6 @@ const DyDownloadsPage = {
                                             <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openParent('${itemIndex}')" style="padding: 3px 8px; font-size: 0.8rem; margin-right: 4px;" title="打开文件所在目录">
                                                 📂
                                             </button>
-                                            ${isVideo ? `
-                                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.importToTranscode('${itemIndex}')" style="padding: 3px 8px; font-size: 0.8rem; background: var(--gradient-primary); color: white; margin-right: 4px;">
-                                                导入转码
-                                            </button>
-                                            ` : ''}
                                             <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.deleteItem('${itemIndex}')" title="删除此记录" style="padding: 3px 6px; font-size: 0.78rem; color: var(--text-muted);" onmouseenter="this.style.color='#f5576c'" onmouseleave="this.style.color='var(--text-muted)'">
                                                 ✕
                                             </button>
@@ -557,29 +552,6 @@ const DyDownloadsPage = {
         if (empty) empty.style.display = 'block';
         const groups = document.getElementById('dy-downloads-groups');
         if (groups) groups.style.display = 'none';
-    },
-
-    async importToTranscode(index) {
-        const item = this.history[index];
-        if (!item || !item.path) {
-            Toast.show('无效的视频路径', 'error');
-            return;
-        }
-        
-        Toast.show('正在解析视频路径...', 'info');
-        try {
-            const res = await API.post('/api/transcode/resolve-path', { path: item.path });
-            if (res && res.success && res.path) {
-                Toast.show('解析成功，正在跳转到转码页面...', 'success');
-                setTimeout(() => {
-                    Router.navigate(`transcode?path=${encodeURIComponent(res.path)}&name=${encodeURIComponent(res.name)}`);
-                }, 500);
-            } else {
-                Toast.show(res.error || '该下载未包含支持的视频文件', 'error');
-            }
-        } catch (err) {
-            Toast.show(err.message || '解析视频路径失败，可能不包含视频文件', 'error');
-        }
     },
 
     escapeHtml(text) {
