@@ -166,54 +166,88 @@ def _serialize_cookies(cookies: list) -> str:
     return "; ".join(f"{k}={v}" for k, v in cookie_dict.items())
 
 
-def _capture_qr_data_uri(page) -> str:
-    """尽量精准截取抖音登录二维码区域；兜底截取页面中央登录弹窗区域。"""
-    selectors = [
+def _capture_qr_data_uri(page) -> tuple[str, str]:
+    """在主页面及所有 iframe 中精准定位抖音登录二维码。
+    返回 (qr_data_uri, hint)：
+    - 成功找到二维码时返回 ("data:image/png;base64,...", "")
+    - 若遇到滑块/验证码拦截，返回 ("", "captcha")
+    - 未加载完成时返回 ("", "")
+    """
+    frames = []
+    try:
+        frames = [page] + [f for f in page.frames if f != page.main_frame]
+    except Exception:
+        frames = [page]
+
+    # 1. 检测是否触发抖音风控验证码/滑块
+    captcha_selectors = [
+        'iframe[src*="verify"]',
+        'div[class*="captcha"]',
+        'div[id*="captcha"]',
+        'text=请完成下列验证',
+        'text=拖动滑块',
+    ]
+    for frame in frames:
+        for sel in captcha_selectors:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=200):
+                    return "", "captcha"
+            except Exception:
+                continue
+
+    # 2. 精准匹配抖音登录二维码元素（要求接近正方形，避免误截整页）
+    qr_selectors = [
         'img[aria-label*="二维码"]',
         'img[alt*="二维码"]',
+        '[class*="qrcode"] img',
+        '[class*="qrcode"] canvas',
+        '[class*="scan-code"] img',
+        '[class*="scan-code"] canvas',
+        '[class*="login"] img[src^="data:image"]',
         'img[src*="qrcode"]',
-        'img[src^="data:image"]',
-        'div[class*="qrcode"] img',
-        'div[class*="qrcode"] canvas',
-        'div[class*="web-login"] img',
-        'div[id*="login-full-panel"]',
-        'div[class*="login-panel"]',
+        'img[src^="data:image/png;base64,"]',
     ]
-    for sel in selectors:
-        try:
-            loc = page.locator(sel).first
-            if loc.count() > 0 and loc.is_visible(timeout=500):
-                box = loc.bounding_box()
-                if box and box.get("width", 0) >= 80 and box.get("height", 0) >= 80:
-                    raw = loc.screenshot(type="png", timeout=3000)
-                    return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
-        except Exception:
-            continue
+    for frame in frames:
+        for sel in qr_selectors:
+            try:
+                count = min(frame.locator(sel).count(), 6)
+                for i in range(count):
+                    loc = frame.locator(sel).nth(i)
+                    if not loc.is_visible(timeout=300):
+                        continue
+                    box = loc.bounding_box()
+                    if not box:
+                        continue
+                    w, h = box.get("width", 0), box.get("height", 0)
+                    # 二维码一定是近似正方形，且尺寸在 100~380px 之间
+                    if 100 <= w <= 380 and 100 <= h <= 380 and 0.8 <= (w / h) <= 1.25:
+                        raw = loc.screenshot(type="png", timeout=3000)
+                        return "data:image/png;base64," + base64.b64encode(raw).decode("ascii"), ""
+            except Exception:
+                continue
 
-    # 兜底：截取视口居中区域（包含登录弹窗）
-    try:
-        raw = page.screenshot(
-            type="png",
-            clip={"x": 340, "y": 120, "width": 600, "height": 560},
-            timeout=3000,
-        )
-        return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
-    except Exception:
-        return ""
+    return "", ""
 
 
 def _try_open_login_modal(page):
     """尝试触发抖音登录弹窗并切换到扫码登录标签。"""
+    frames = []
+    try:
+        frames = [page] + [f for f in page.frames if f != page.main_frame]
+    except Exception:
+        frames = [page]
+
     login_triggers = [
         'button:has-text("登录")',
+        '[data-e2e="login-button"]',
         'div:has-text("登录"):not(:has(div))',
         'p:has-text("登录")',
-        '[data-e2e="login-button"]',
     ]
     for sel in login_triggers:
         try:
             loc = page.locator(sel).first
-            if loc.count() > 0 and loc.is_visible(timeout=800):
+            if loc.count() > 0 and loc.is_visible(timeout=600):
                 loc.click(timeout=2000)
                 time.sleep(1.0)
                 break
@@ -224,16 +258,18 @@ def _try_open_login_modal(page):
         'text=扫码登录',
         'div:has-text("扫码登录"):not(:has(div))',
         'span:has-text("扫码登录")',
+        '[class*="scan-code-tab"]',
     ]
-    for sel in qr_tabs:
-        try:
-            loc = page.locator(sel).first
-            if loc.count() > 0 and loc.is_visible(timeout=800):
-                loc.click(timeout=2000)
-                time.sleep(0.8)
-                break
-        except Exception:
-            continue
+    for frame in frames:
+        for sel in qr_tabs:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=600):
+                    loc.click(timeout=2000)
+                    time.sleep(0.8)
+                    return
+            except Exception:
+                continue
 
 
 def _do_headless_qr_login():
@@ -262,7 +298,8 @@ def _do_headless_qr_login():
 
                 _set_state("scanning", "正在打开抖音登录页...")
                 try:
-                    page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=30000)
+                    # 访问个人页在未登录状态下会更直接触发登录弹窗
+                    page.goto("https://www.douyin.com/user/self", wait_until="domcontentloaded", timeout=30000)
                 except Exception:
                     pass
 
@@ -274,14 +311,22 @@ def _do_headless_qr_login():
                 _try_open_login_modal(page)
                 time.sleep(1.5)
 
-                qr = _capture_qr_data_uri(page)
+                qr, hint = _capture_qr_data_uri(page)
+                if hint == "captcha":
+                    _set_state(
+                        "error",
+                        "抖音在无头模式下触发了安全滑块验证，无法直接展示二维码。请展开下方「手动粘贴 Cookie」填入本地浏览器的 Cookie 登录。",
+                        qrcode="",
+                    )
+                    return
                 if qr:
                     _set_state("scanning", "请使用抖音 App 扫描下方二维码并在手机上确认登录", qrcode=qr)
                 else:
-                    _set_state("scanning", "正在等待二维码加载，请稍候...", qrcode="")
+                    _set_state("scanning", "正在等待二维码渲染，请稍候...", qrcode="")
 
                 deadline = time.time() + 180
                 last_capture = time.time()
+                no_qr_retries = 0
 
                 while time.time() < deadline:
                     if _cancel_event.is_set():
@@ -299,7 +344,6 @@ def _do_headless_qr_login():
                             _set_state("success", "登录成功！Cookie 已自动保存", qrcode="")
                             return
 
-                    # 每 2.5 秒刷新一次二维码截图（支持二维码过期自动点刷新）
                     if time.time() - last_capture >= 2.5:
                         try:
                             refresh_btn = page.locator('text=点击刷新').first
@@ -308,9 +352,29 @@ def _do_headless_qr_login():
                                 time.sleep(0.8)
                         except Exception:
                             pass
-                        qr = _capture_qr_data_uri(page)
+
+                        qr, hint = _capture_qr_data_uri(page)
+                        if hint == "captcha":
+                            _set_state(
+                                "error",
+                                "抖音触发了安全验证，无法在无头容器中自动扫码。请展开下方「手动粘贴 Cookie」完成登录。",
+                                qrcode="",
+                            )
+                            return
                         if qr:
+                            no_qr_retries = 0
                             _set_state("scanning", "请使用抖音 App 扫描下方二维码并在手机上确认登录", qrcode=qr)
+                        else:
+                            no_qr_retries += 1
+                            if no_qr_retries <= 3:
+                                _try_open_login_modal(page)
+                            elif no_qr_retries >= 6:
+                                _set_state(
+                                    "error",
+                                    "未能加载出抖音扫码二维码（可能被风控拦截或页面未弹出登录框）。请展开下方「手动粘贴 Cookie」完成登录。",
+                                    qrcode="",
+                                )
+                                return
                         last_capture = time.time()
 
                     time.sleep(0.8)
