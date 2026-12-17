@@ -102,7 +102,12 @@ def api_get_settings():
 
 @app.route("/api/settings", methods=["POST"])
 def api_save_settings():
+    from backend.douyin_login import invalidate_douyin_cache, normalize_douyin_cookie
+
     data = request.get_json() or {}
+    if "douyin_cookie" in data:
+        data["douyin_cookie"] = normalize_douyin_cookie(str(data.get("douyin_cookie") or ""))
+        invalidate_douyin_cache()
     settings = get_settings()
     settings.update(data)
     save_settings(settings)

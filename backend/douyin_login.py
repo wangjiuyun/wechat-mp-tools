@@ -7,7 +7,9 @@
 """
 
 import base64
+import json
 import queue
+import re
 import threading
 import time
 from flask import Blueprint, jsonify, request
@@ -41,6 +43,36 @@ _douyin_cache = {
 _douyin_cache_lock = threading.Lock()
 
 
+def normalize_douyin_cookie(raw: str) -> str:
+    """清洗用户手动粘贴的 Cookie：自动去 Cookie: 前缀、去换行，并兼容 Cookie-Editor 导出的 JSON 数组。"""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+
+    # 1. 兼容 Cookie-Editor 等插件导出的 JSON 格式
+    if text.startswith("[") and text.endswith("]"):
+        try:
+            items = json.loads(text)
+            if isinstance(items, list):
+                pairs = []
+                for item in items:
+                    if isinstance(item, dict) and item.get("name") and item.get("value") is not None:
+                        domain = str(item.get("domain", "")).lstrip(".").lower()
+                        if not domain or "douyin.com" in domain:
+                            pairs.append(f"{str(item['name']).strip()}={str(item['value']).strip()}")
+                if pairs:
+                    return "; ".join(pairs)
+        except Exception:
+            pass
+
+    # 2. 去掉首尾不小心多复制的引号、请求头前缀（如 "Cookie: xxx"）与换行符
+    text = re.sub(r"[\r\n]+", " ", text).strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        text = text[1:-1].strip()
+    text = re.sub(r"^(?:cookie\s*:\s*)", "", text, flags=re.IGNORECASE).strip()
+    return text
+
+
 def invalidate_douyin_cache():
     with _douyin_cache_lock:
         _douyin_cache["cookie"] = ""
@@ -51,7 +83,8 @@ def invalidate_douyin_cache():
 
 def validate_douyin_cached(cookie_str: str) -> dict | None:
     """带 5 分钟内存缓存的抖音 Cookie 验证器"""
-    if not cookie_str or "sessionid" not in cookie_str:
+    cookie_str = normalize_douyin_cookie(cookie_str)
+    if not cookie_str or not any(k in cookie_str for k in LOGIN_MARKER_KEYS):
         return None
 
     now = time.time()
@@ -113,8 +146,21 @@ def validate_douyin_cached(cookie_str: str) -> dict | None:
                     _douyin_cache["account_info"] = account_info
                     _douyin_cache["last_check"] = now
                 return account_info
-            elif data.get("status_code") in (2093, 20000) or "error" in data:
+            elif data.get("status_code") in (8, 2093, 20000) or "error" in data:
                 raise ValueError("Session unauthorized by API response")
+
+        # 抖音服务器 IP 访问未签名 /profile/self/ 时常返回 200 空包，不应误删有效 Cookie
+        fallback_info = {
+            "nickname": "已配置抖音 Cookie",
+            "avatar": "",
+            "unique_id": "",
+        }
+        with _douyin_cache_lock:
+            _douyin_cache["cookie"] = cookie_str
+            _douyin_cache["valid"] = True
+            _douyin_cache["account_info"] = fallback_info
+            _douyin_cache["last_check"] = now
+        return fallback_info
 
     except ValueError as ve:
         print(f"Douyin Cookie verified as invalid: {ve}")
@@ -132,12 +178,10 @@ def validate_douyin_cached(cookie_str: str) -> dict | None:
                 _douyin_cache["last_check"] = now
                 return _douyin_cache["account_info"]
         return {
-            "nickname": "已登录 (网络检测超时)",
+            "nickname": "已配置抖音 Cookie",
             "avatar": "",
-            "unique_id": "network_checking",
+            "unique_id": "",
         }
-
-    return None
 
 
 def _set_state(status: str, message: str = "", qrcode: str | None = None):
@@ -393,6 +437,7 @@ def _handle_submit_sms(page, code: str) -> bool:
     """将用户输入的短信验证码填入页面并点击确认按钮（兼容遮挡层、透明 6 格框与 verify iframe）。"""
     filled = False
     target_frame = None
+    input_box_rect = None
 
     frames = _all_frames(page)
     ordered_frames = [f for f in frames if f != page] + [page]
@@ -483,6 +528,10 @@ def _handle_submit_sms(page, code: str) -> bool:
                     if _try_fill_locator(loc, frame, f"{sel}[{i}/{count}]"):
                         filled = True
                         target_frame = frame
+                        try:
+                            input_box_rect = loc.bounding_box()
+                        except Exception:
+                            input_box_rect = None
                         break
                 if filled:
                     break
@@ -568,8 +617,9 @@ def _handle_submit_sms(page, code: str) -> bool:
                     loc = frame.locator(sel).nth(i)
                     if not loc.is_visible(timeout=250):
                         continue
-                    txt = (loc.inner_text(timeout=300) or "").strip()
-                    if not txt or len(txt) > 12 or any(skip in txt for skip in ("发送", "获取", "重新", "验证码")):
+                    txt = re.sub(r"\s+", "", (loc.inner_text(timeout=300) or ""))
+                    # 必须精确匹配提交按钮文案，绝不误点「选择其他验证方式」「发送验证码」等链接
+                    if txt not in ("验证", "立即验证", "确认", "确定", "下一步", "提交", "完成", "登录", "确认验证"):
                         continue
                     box = loc.bounding_box() or {}
                     y = box.get("y", 0)
@@ -577,12 +627,34 @@ def _handle_submit_sms(page, code: str) -> bool:
             except Exception:
                 continue
         if candidates:
-            # 选 y 坐标最大（最靠弹窗底部）的确认按钮，避免误点标题或顶部 Tab
-            candidates.sort(key=lambda item: item[0], reverse=True)
-            y, sel, txt, loc = candidates[0]
+            print(
+                "[Douyin SMS] Submit candidates:",
+                [(c[2], int(c[0]), c[1]) for c in candidates],
+                flush=True,
+            )
+            # 若已知验证码输入框坐标，优先选择位于输入框正下方最近的同弹窗按钮
+            in_modal = []
+            if input_box_rect:
+                iy = input_box_rect.get("y", 0)
+                ix = input_box_rect.get("x", 0)
+                for item in candidates:
+                    y, sel, txt, loc = item
+                    b = loc.bounding_box() or {}
+                    bx = b.get("x", ix)
+                    if (iy - 10) <= y <= (iy + 260) and abs(bx - ix) < 350:
+                        in_modal.append(item)
+            if in_modal:
+                iy = input_box_rect.get("y", 0)
+                # 选紧挨输入框下方的确认按钮（距离输入框最近）
+                in_modal.sort(key=lambda item: abs(item[0] - (iy + 60)))
+                pool = in_modal
+            else:
+                candidates.sort(key=lambda item: item[0], reverse=True)
+                pool = candidates
+            y, sel, txt, loc = pool[0]
             try:
                 loc.click(force=True, timeout=2000)
-                print(f"[Douyin SMS] Clicked submit button: {sel} ({txt}) y={int(y)} (from {len(candidates)} candidates)", flush=True)
+                print(f"[Douyin SMS] Clicked submit button: {sel} ({txt}) y={int(y)} (matched {len(pool)}/{len(candidates)})", flush=True)
                 time.sleep(1.5)
                 return True
             except Exception as exc:
@@ -657,6 +729,7 @@ def _do_headless_qr_login():
                         except queue.Empty:
                             break
                         if action == "send_sms":
+                            sms_auto_sent = True
                             ok = _handle_send_sms(page)
                             snap = _capture_sms_panel_screenshot(page)
                             _set_state(
