@@ -10,21 +10,32 @@
 
 ## 快速开始
 
-### 1. 安装依赖
+### 方式一：Docker Compose（推荐）
+
+```bash
+docker compose up -d --build
+```
+
+启动后在浏览器访问 `http://<服务器IP>:8040`（下载的视频保存在 `./data/douyin_downloads`，支持通过 `PUID`/`PGID` 自动匹配宿主机文件权限）。
+
+### 方式二：本地直接运行
 
 ```bash
 pip install -r requirements.txt
 playwright install chromium
-```
-
-### 2. 启动 Web 服务
-
-```bash
 python3 app.py              # 默认监听 127.0.0.1:5200 并自动打开浏览器
 python3 app.py --port 5200 --no-browser
 ```
 
-启动后在浏览器访问 `http://127.0.0.1:5200`。
+### 获取 / 刷新抖音 Cookie（推荐本地电脑运行）
+
+把单个脚本 [scripts/get_douyin_cookie.py](scripts/get_douyin_cookie.py) 复制到你本地电脑运行，可自动拉起本机 Chrome / Edge 完成登录或人工验证，并一键推送到远程服务：
+
+```bash
+pip install playwright
+python get_douyin_cookie.py --server http://<服务器IP>:8040          # 首次登录并直推
+python get_douyin_cookie.py --verify --server http://<服务器IP>:8040 # 遇到风控时过验证并刷新
+```
 
 ## 项目结构
 

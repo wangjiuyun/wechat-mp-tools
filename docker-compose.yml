@@ -11,6 +11,9 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - HOST_DATA_DIR=./data
+      # 宿主机普通用户 UID/GID（默认 1000:1000），避免 ./data 下的视频文件变成 root 只读
+      - PUID=1000
+      - PGID=1000
       # 可选：取消注释以启用 Web 访问密码保护
       # - ADMIN_PASSWORD=changeme
     # 为 Playwright Chromium 提供足够的共享内存，避免高分辨率页面崩溃

@@ -59,6 +59,10 @@ const DyDownloadsPage = {
                                 <span style="color: var(--text-muted); font-size: 0.85rem; display: block; margin-bottom: 4px;">图集文件夹</span>
                                 <strong style="font-size: 1.8rem; color: var(--text-primary);" id="dy-dl-stat-images">0 个</strong>
                             </div>
+                            <div style="border-left: 1px solid var(--border-color); padding-left: var(--spacing-2xl);">
+                                <span style="color: var(--text-muted); font-size: 0.85rem; display: block; margin-bottom: 4px;">磁盘占用</span>
+                                <strong style="font-size: 1.8rem; color: var(--text-primary);" id="dy-dl-stat-storage">-</strong>
+                            </div>
                         </div>
                         <div style="display: flex; gap: 8px; align-items: center;">
                             <div style="position: relative;">
@@ -113,6 +117,7 @@ const DyDownloadsPage = {
             const data = await API.douyin.getHistory();
             this.history = data || [];
             this.renderHistory();
+            this.loadStorageStats();
         } catch (err) {
             Toast.show('加载历史记录失败: ' + err.message, 'error');
             this.showEmpty();
@@ -296,6 +301,9 @@ const DyDownloadsPage = {
 
                         <!-- 操作按钮 -->
                         <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                            <button class="btn btn-primary btn-sm" onclick="DyDownloadsPage.downloadSourceZip('${this.escapeHtml(key)}')" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;" title="将该来源下全部作品打包为 ZIP 下载到本机">
+                                📦 打包下载
+                            </button>
                             <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openSourceFolder('${this.escapeHtml(key)}')" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;">
                                 <svg viewBox="0 0 24 24" fill="none" style="width: 14px; height: 14px; margin-right: 4px; display: inline-block; vertical-align: text-bottom;">
                                     <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -432,8 +440,8 @@ const DyDownloadsPage = {
             if (parts.length > 0) {
                 const sourceDir = path.substring(0, idx + marker.length + parts[0].length);
                 try {
-                    await API.douyin.openParent(sourceDir);
-                    Toast.show('正在打开目录...', 'info');
+                    const res = await API.douyin.openParent(sourceDir);
+                    Toast.show(res.message || '正在打开目录...', 'info');
                 } catch (err) {
                     Toast.show(err.message, 'error');
                 }
@@ -443,8 +451,8 @@ const DyDownloadsPage = {
 
         // 回退方案：打开第一个文件的父目录
         try {
-            await API.douyin.openParent(path);
-            Toast.show('正在打开目录...', 'info');
+            const res = await API.douyin.openParent(path);
+            Toast.show(res.message || '正在打开目录...', 'info');
         } catch (err) {
             Toast.show(err.message, 'error');
         }
@@ -496,27 +504,73 @@ const DyDownloadsPage = {
         }
     },
 
+    async loadStorageStats() {
+        try {
+            const stats = await API.douyin.storageStats();
+            const el = document.getElementById('dy-dl-stat-storage');
+            if (el && stats && stats.formatted_size) {
+                el.textContent = stats.formatted_size;
+                el.title = `共 ${stats.file_count || 0} 个文件 · 目录: ${stats.download_dir || ''}`;
+            }
+        } catch (_) {}
+    },
+
+    downloadSourceZip(sourceName) {
+        if (!sourceName) return;
+        Toast.show(`正在打包「${sourceName}」的文件，即将开始下载...`, 'info');
+        const a = document.createElement('a');
+        a.href = API.douyin.sourceZipUrl(sourceName);
+        a.download = '';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    },
+
     async deleteItem(index) {
         const item = this.history[index];
         if (!item) return;
-        Modal.confirm(
-            '删除单条记录',
-            `确定要从下载历史中删除「${this.escapeHtml(item.title)}」的记录吗？（注意：不会删除您本地已下载的文件）`,
-            async () => {
-                try {
-                    await fetch('/api/douyin/history/delete-item', {
-                        method: 'POST',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({ index: Number(index) })
-                    });
-                    this.history.splice(index, 1);
-                    this.renderHistory();
-                    Toast.show('记录已删除', 'success');
-                } catch (err) {
-                    Toast.show('删除失败: ' + err.message, 'error');
+        Modal.open({
+            title: '删除下载记录',
+            content: `
+                <div style="font-size: 0.92rem; line-height: 1.6; color: var(--text-secondary);">
+                    <p style="margin-bottom: 14px;">确定要删除「<strong style="color: var(--text-primary);">${this.escapeHtml(item.title)}</strong>」吗？</p>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-primary); padding: 10px 12px; background: var(--bg-secondary); border-radius: 8px; border: 1px solid var(--border-color);">
+                        <input type="checkbox" id="dy-del-disk-file" checked />
+                        <span>同时删除服务器磁盘上的对应文件（释放硬盘空间）</span>
+                    </label>
+                </div>
+            `,
+            footer: `
+                <button class="btn btn-secondary" onclick="Modal.close()">取消</button>
+                <button class="btn btn-error" id="btn-confirm-del-item">确认删除</button>
+            `,
+            onOpen: () => {
+                const btn = document.getElementById('btn-confirm-del-item');
+                if (btn) {
+                    btn.onclick = async () => {
+                        const deleteFile = !!document.getElementById('dy-del-disk-file')?.checked;
+                        btn.disabled = true;
+                        try {
+                            const resp = await fetch('/api/douyin/history/delete-item', {
+                                method: 'POST',
+                                headers: {'Content-Type': 'application/json'},
+                                body: JSON.stringify({ index: Number(index), delete_file: deleteFile })
+                            });
+                            const res = await resp.json();
+                            if (!resp.ok || res.error) throw new Error(res.error || '删除失败');
+                            Modal.close();
+                            this.history.splice(index, 1);
+                            this.renderHistory();
+                            this.loadStorageStats();
+                            Toast.show(res.message || '已删除', 'success');
+                        } catch (err) {
+                            btn.disabled = false;
+                            Toast.show('删除失败: ' + err.message, 'error');
+                        }
+                    };
                 }
             }
-        );
+        });
     },
 
     async clearHistory() {

@@ -29,37 +29,36 @@ def app_dir() -> Path:
     On Windows (frozen), data is stored next to the executable.
     In dev mode, data is stored in the project root.
     """
-    override = os.environ.get("WECHAT_MP_TOOLS_DATA_ROOT", "").strip()
+    override = (
+        os.environ.get("DOUYIN_DATA_ROOT", "").strip()
+        or os.environ.get("WECHAT_MP_TOOLS_DATA_ROOT", "").strip()
+    )
     if override:
         root = Path(override).expanduser()
         if not root.is_absolute():
-            raise ValueError("WECHAT_MP_TOOLS_DATA_ROOT must be an absolute path")
+            raise ValueError("DOUYIN_DATA_ROOT must be an absolute path")
         root.mkdir(parents=True, exist_ok=True)
         return root.resolve()
     if is_frozen():
         if sys.platform == "darwin":
-            # macOS: always use the standard Application Support directory.
-            # This is writable regardless of App Translocation or Gatekeeper.
-            support = Path.home() / "Library" / "Application Support" / "WeChat MP Tools"
+            support = Path.home() / "Library" / "Application Support" / "Douyin Downloader"
             support.mkdir(parents=True, exist_ok=True)
             return support
-        # Windows / Linux: keep data next to the executable
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
 
 
 def log_file() -> Path:
-    return app_dir() / "wechat_mp_tools.log"
+    return app_dir() / "douyin_downloader.log"
 
 
 def desktop_available() -> bool:
     """当前环境是否有可用的桌面文件管理器。
-
-    容器里没有 xdg-open，调用会抛 FileNotFoundError；这里提前判断，
-    让「打开文件夹」能给出可读提示，而不是 errno 报错。
-    可用环境变量 WECHAT_MP_DESKTOP=0/1 强制覆盖。
+    可用环境变量 DOUYIN_DESKTOP=0/1（兼容 WECHAT_MP_DESKTOP）强制覆盖。
     """
-    override = os.environ.get("WECHAT_MP_DESKTOP")
+    override = os.environ.get("DOUYIN_DESKTOP")
+    if override is None or override.strip() == "":
+        override = os.environ.get("WECHAT_MP_DESKTOP")
     if override is not None and override.strip() != "":
         return override.strip().lower() not in ("0", "false", "no", "off")
 

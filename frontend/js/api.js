@@ -93,5 +93,9 @@ const API = {
         fileUrl(path, download = false) {
             return '/api/douyin/file?path=' + encodeURIComponent(path) + (download ? '&download=1' : '');
         },
+        storageStats() { return API.get('/api/douyin/storage-stats', { showError: false }); },
+        sourceZipUrl(source) {
+            return '/api/douyin/download-source-zip?source=' + encodeURIComponent(source);
+        },
     },
 };

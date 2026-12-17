@@ -4133,15 +4133,157 @@ def clear_history():
 @douyin_bp.route("/history/delete-item", methods=["POST"])
 def delete_history_item():
     with _history_lock:
-        """从下载历史中删除单条记录"""
+        """从下载历史中删除单条记录（可选同时删除服务器磁盘上的对应文件/图集目录）"""
+        import shutil
+
         data = request.get_json() or {}
         idx = data.get("index")
+        delete_file = bool(data.get("delete_file", False))
         history = load_json(HISTORY_FILE, [])
         if isinstance(idx, int) and 0 <= idx < len(history):
             removed = history.pop(idx)
             _save_douyin_history(history)
-            return jsonify({"message": "记录已删除", "item": removed})
+
+            deleted_file = False
+            if delete_file and isinstance(removed, dict) and removed.get("path"):
+                target = _resolve_safe_douyin_path(str(removed["path"]))
+                if target is not None and target != get_douyin_dir() and target != DOUYIN_DIR:
+                    try:
+                        if target.is_file():
+                            target.unlink()
+                            deleted_file = True
+                        elif target.is_dir():
+                            shutil.rmtree(target)
+                            deleted_file = True
+                    except Exception as exc:
+                        _add_log(f"⚠️ 删除磁盘文件失败 {target.name}: {exc}")
+
+            msg = "记录与本地文件已删除" if deleted_file else "记录已删除"
+            return jsonify({"message": msg, "item": removed, "deleted_file": deleted_file})
         return jsonify({"error": "记录索引无效"}), 400
+
+
+@douyin_bp.route("/storage-stats", methods=["GET"])
+def api_storage_stats():
+    """统计抖音下载目录的文件数量与总磁盘占用"""
+    from backend.runtime import host_path_hint
+
+    base_dir = get_douyin_dir()
+    total_bytes = 0
+    file_count = 0
+    if base_dir.exists():
+        for p in base_dir.rglob("*"):
+            if p.is_file() and not p.name.endswith(".tmp"):
+                try:
+                    total_bytes += p.stat().st_size
+                    file_count += 1
+                except OSError:
+                    pass
+
+    if total_bytes >= 1024 ** 3:
+        formatted = f"{total_bytes / (1024 ** 3):.2f} GB"
+    elif total_bytes >= 1024 ** 2:
+        formatted = f"{total_bytes / (1024 ** 2):.2f} MB"
+    elif total_bytes >= 1024:
+        formatted = f"{total_bytes / 1024:.1f} KB"
+    else:
+        formatted = f"{total_bytes} B"
+
+    return jsonify({
+        "file_count": file_count,
+        "total_bytes": total_bytes,
+        "formatted_size": formatted,
+        "download_dir": host_path_hint(base_dir),
+    })
+
+
+@douyin_bp.route("/download-source-zip", methods=["GET"])
+def api_download_source_zip():
+    """将指定来源/作者名下的全部已下载文件打包为 ZIP（使用 ZIP_STORED 无压缩快速流式传输，避免内存暴涨）。"""
+    import tempfile
+    import zipfile
+    from flask import after_this_request
+
+    source = request.args.get("source", "").strip()
+    if not source:
+        return jsonify({"error": "source 参数不能为空"}), 400
+
+    with _history_lock:
+        history = load_json(HISTORY_FILE, [])
+
+    matched_targets: list[Path] = []
+    seen_resolved: set[Path] = set()
+    for item in history:
+        if not isinstance(item, dict):
+            continue
+        item_source = (item.get("source") or "单条解析").strip()
+        if item_source != source:
+            continue
+        target = _resolve_safe_douyin_path(str(item.get("path") or ""))
+        if target is not None and target not in seen_resolved:
+            seen_resolved.add(target)
+            matched_targets.append(target)
+
+    if not matched_targets:
+        return jsonify({"error": f"未找到「{source}」对应的可下载本地文件"}), 404
+
+    tmp = tempfile.NamedTemporaryFile(prefix="dy_pack_", suffix=".zip", delete=False)
+    tmp_path = Path(tmp.name)
+    tmp.close()
+
+    try:
+        added = 0
+        used_arcnames: set[str] = set()
+
+        def _unique_arc(name: str) -> str:
+            if name not in used_arcnames:
+                used_arcnames.add(name)
+                return name
+            stem, dot, ext = name.rpartition(".")
+            if not dot:
+                stem, ext = name, ""
+            i = 2
+            while True:
+                cand = f"{stem}_{i}.{ext}" if ext else f"{stem}_{i}"
+                if cand not in used_arcnames:
+                    used_arcnames.add(cand)
+                    return cand
+                i += 1
+
+        with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_STORED) as zf:
+            for target in matched_targets:
+                if target.is_file():
+                    zf.write(target, arcname=_unique_arc(target.name))
+                    added += 1
+                elif target.is_dir():
+                    for sub in sorted(target.rglob("*")):
+                        if sub.is_file() and not sub.name.endswith(".tmp"):
+                            rel = f"{target.name}/{sub.relative_to(target)}"
+                            zf.write(sub, arcname=_unique_arc(rel))
+                            added += 1
+
+        if added == 0:
+            tmp_path.unlink(missing_ok=True)
+            return jsonify({"error": "没有可打包的有效文件"}), 404
+    except Exception as exc:
+        tmp_path.unlink(missing_ok=True)
+        return jsonify({"error": f"打包失败: {exc}"}), 500
+
+    @after_this_request
+    def _cleanup(response):
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return response
+
+    safe_name = clean_filename(source)[:50] or "douyin_files"
+    return send_file(
+        tmp_path,
+        mimetype="application/zip",
+        as_attachment=True,
+        download_name=f"{safe_name}.zip",
+    )
 
 
 def _resolve_safe_douyin_path(raw_path: str) -> Path | None:

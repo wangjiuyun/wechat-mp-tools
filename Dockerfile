@@ -18,18 +18,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt \
     && playwright install --with-deps chromium \
+    && chmod -R a+rX /ms-playwright \
     && rm -rf /var/lib/apt/lists/*
 
 # 复制应用代码
 COPY app.py ./
 COPY backend ./backend
 COPY frontend ./frontend
+COPY scripts/docker_entrypoint.py ./docker_entrypoint.py
 
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data && chmod -R a+rX /app
 
 EXPOSE 5200
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -fsS http://127.0.0.1:5200/healthz || exit 1
 
+ENTRYPOINT ["python3", "/app/docker_entrypoint.py"]
 CMD ["python3", "app.py", "--host", "0.0.0.0", "--port", "5200", "--no-browser"]

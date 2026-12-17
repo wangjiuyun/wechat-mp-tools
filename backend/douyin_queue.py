@@ -40,8 +40,9 @@ def safe_message(error):
 
 
 class Interrupted(Exception):
-    def __init__(self, action):
+    def __init__(self, action, message=None):
         self.action = action
+        self.message = message
 
 
 class JobContext:
@@ -313,8 +314,9 @@ class DownloadQueue:
         except Interrupted as exc:
             with self.lock:
                 job = self.jobs[job_id]
+                default_msg = {"paused": "已暂停，可继续", "cancelled": "已取消，已完成文件保留", "queued": "等待下载位置"}[exc.action]
                 job.update(status=exc.action, yield_requested=False,
-                           message={"paused": "已暂停，可继续", "cancelled": "已取消，已完成文件保留", "queued": "等待下载位置"}[exc.action])
+                           message=exc.message or default_msg)
                 self._changed(job)
         except RuleError as exc:
             ctx.update(status="needs_attention", message=str(exc), coverage=getattr(exc, "coverage", ctx.job.get("coverage", {})))
@@ -351,7 +353,8 @@ class DownloadQueue:
 class ProfileRunner:
     """Application adapter. Injected client/transfer support hermetic testing."""
     def __init__(self, target, client_factory, parse_media, clean_filename, transfer, *, history=None,
-                 rate_seconds=1.2, bind_logger=None, text_enabled=None, folders_enabled=None, bgm_enabled=None):
+                 rate_seconds=1.2, bind_logger=None, text_enabled=None, folders_enabled=None, bgm_enabled=None,
+                 max_consecutive_failures=5):
         self.target = Path(target)
         self.client_factory, self.parse_media = client_factory, parse_media
         self.clean_filename, self.transfer = clean_filename, transfer
@@ -359,6 +362,7 @@ class ProfileRunner:
         self.text_enabled = text_enabled or (lambda: False)
         self.folders_enabled = folders_enabled or (lambda: False)
         self.bgm_enabled = bgm_enabled or (lambda: True)
+        self.max_consecutive_failures = max(0, int(max_consecutive_failures))
         self.api_lock = threading.Lock()
         self.next_request = 0.0
 
@@ -403,7 +407,7 @@ class ProfileRunner:
                 self._write_text(directory / ("博主资料_" + hashlib.sha256(ctx.job["sec_uid"].encode()).hexdigest()[:8] + ".txt"), f"昵称：{manifest['profile']['nickname']}\n简介：{manifest['profile']['signature']}\n主页：https://www.douyin.com/user/{ctx.job['sec_uid']}\n")
             ctx.update(status="downloading", nickname=manifest["profile"]["nickname"], total=len(manifest["items"]),
                        coverage=manifest["coverage"], save_path=str(directory), message="正在下载作品")
-            complete = downloaded = skipped = failures = 0
+            complete = downloaded = skipped = failures = consecutive_failures = 0
             for entry in manifest["items"]:
                 ctx.checkpoint()
                 ctx.update(current_title=entry["description"][:120], message="正在下载作品")
@@ -428,12 +432,22 @@ class ProfileRunner:
                     complete += 1
                     downloaded += int(did_download)
                     skipped += int(not did_download)
+                    consecutive_failures = 0
                     ctx.log(f"{'已保存' if did_download else '已有完整资源，跳过'}：{entry['description'][:70] or entry['id']}")
                 except Interrupted:
                     raise
                 except Exception as exc:
                     failures += 1
+                    consecutive_failures += 1
                     ctx.log(f"作品 {entry['id']} 保存失败：{safe_message(exc)}")
+                    if self.max_consecutive_failures and consecutive_failures >= self.max_consecutive_failures:
+                        ctx.update(completed=complete, downloaded=downloaded, skipped=skipped, failed=failures)
+                        pause_tip = (
+                            f"连续 {consecutive_failures} 个作品失败（可能触发抖音风控或 Cookie 失效），"
+                            "已自动暂停保护。请刷新 Cookie 后点击「继续」恢复断点续传。"
+                        )
+                        ctx.log("⚠️ " + pause_tip)
+                        raise Interrupted("paused", pause_tip)
                 ctx.update(completed=complete, downloaded=downloaded, skipped=skipped, failed=failures)
                 ctx.wait(.25 if self.rate_seconds else 0)
             if self.history and complete:

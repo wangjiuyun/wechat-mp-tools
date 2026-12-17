@@ -8,5 +8,6 @@ venv*
 data/
 docs/
 tests/
-scripts/
+scripts/*
+!scripts/docker_entrypoint.py
 *.log
