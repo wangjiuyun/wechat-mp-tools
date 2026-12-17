@@ -471,16 +471,16 @@ def _handle_submit_sms(page, code: str) -> bool:
             print(f"[Douyin SMS] Fill attempt failed on {sel_label}: {exc}", flush=True)
             return False
 
-    # 第一轮：优先匹配可见输入框
+    # 第一轮：优先匹配可见输入框（倒序遍历，优先命中 DOM 最后/最顶层弹出的二次验证弹窗）
     for frame in ordered_frames:
         for sel in input_selectors:
             try:
-                count = min(frame.locator(sel).count(), 6)
-                for i in range(count):
+                count = min(frame.locator(sel).count(), 8)
+                for i in range(count - 1, -1, -1):
                     loc = frame.locator(sel).nth(i)
                     if not loc.is_visible(timeout=250):
                         continue
-                    if _try_fill_locator(loc, frame, sel):
+                    if _try_fill_locator(loc, frame, f"{sel}[{i}/{count}]"):
                         filled = True
                         target_frame = frame
                         break
@@ -560,22 +560,33 @@ def _handle_submit_sms(page, code: str) -> bool:
         'button:has-text("登录")',
     ]
     for frame in submit_frames:
+        candidates = []
         for sel in submit_selectors:
             try:
-                count = min(frame.locator(sel).count(), 4)
-                for i in range(count):
+                count = min(frame.locator(sel).count(), 6)
+                for i in range(count - 1, -1, -1):
                     loc = frame.locator(sel).nth(i)
                     if not loc.is_visible(timeout=250):
                         continue
                     txt = (loc.inner_text(timeout=300) or "").strip()
-                    if len(txt) > 12 or any(skip in txt for skip in ("发送", "获取", "重新", "验证码")):
+                    if not txt or len(txt) > 12 or any(skip in txt for skip in ("发送", "获取", "重新", "验证码")):
                         continue
-                    loc.click(force=True, timeout=2000)
-                    print(f"[Douyin SMS] Clicked submit button: {sel} ({txt})", flush=True)
-                    time.sleep(1.5)
-                    return True
+                    box = loc.bounding_box() or {}
+                    y = box.get("y", 0)
+                    candidates.append((y, sel, txt, loc))
             except Exception:
                 continue
+        if candidates:
+            # 选 y 坐标最大（最靠弹窗底部）的确认按钮，避免误点标题或顶部 Tab
+            candidates.sort(key=lambda item: item[0], reverse=True)
+            y, sel, txt, loc = candidates[0]
+            try:
+                loc.click(force=True, timeout=2000)
+                print(f"[Douyin SMS] Clicked submit button: {sel} ({txt}) y={int(y)} (from {len(candidates)} candidates)", flush=True)
+                time.sleep(1.5)
+                return True
+            except Exception as exc:
+                print(f"[Douyin SMS] Click submit failed on {sel}: {exc}", flush=True)
 
     try:
         page.keyboard.press("Enter")
