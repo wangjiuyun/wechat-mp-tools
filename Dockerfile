@@ -7,10 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# 安装基础工具（curl 用于健康检查，tzdata 用于时区）
+# 安装基础工具（curl 用于健康检查，tzdata 用于时区，libatomic1 供 Playwright 内置 Node 驱动运行）
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     tzdata \
+    libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # 安装 Python 依赖并安装 Playwright Chromium 及系统依赖
