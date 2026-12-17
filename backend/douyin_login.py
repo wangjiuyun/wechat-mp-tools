@@ -390,9 +390,13 @@ def _handle_send_sms(page) -> bool:
 
 
 def _handle_submit_sms(page, code: str) -> bool:
-    """将用户输入的短信验证码填入页面并点击确认按钮。"""
+    """将用户输入的短信验证码填入页面并点击确认按钮（兼容遮挡层、透明 6 格框与 verify iframe）。"""
     filled = False
     target_frame = None
+
+    frames = _all_frames(page)
+    ordered_frames = [f for f in frames if f != page] + [page]
+    print(f"[Douyin SMS] Submit code len={len(code)}, frames={len(ordered_frames)}", flush=True)
 
     input_selectors = [
         'input[placeholder*="验证码"]',
@@ -402,46 +406,84 @@ def _handle_submit_sms(page, code: str) -> bool:
         'input[maxlength="4"]',
         'input[type="tel"]',
         'input[type="number"]',
-        # 兜底：验证弹窗或 verify iframe 内的普通文本输入框
-        'div[class*="verify"] input[type="text"]',
-        'div[class*="login"] input[type="text"]',
-        'div[role="dialog"] input[type="text"]',
+        'div[class*="verify"] input',
+        'div[class*="login"] input',
+        'div[role="dialog"] input',
         'input[type="text"]',
+        'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])',
     ]
 
-    frames = _all_frames(page)
-    # 优先检查非主框架（如 verifycenter iframe），再检查主页面
-    ordered_frames = [f for f in frames if f != page] + [page]
+    def _try_fill_locator(loc, frame, sel_label) -> bool:
+        try:
+            ph = (
+                (loc.get_attribute("placeholder") or "")
+                + (loc.get_attribute("aria-label") or "")
+                + (loc.get_attribute("name") or "")
+                + (loc.get_attribute("type") or "")
+            )
+            if any(k in ph for k in ("搜索", "search", "Search", "checkbox", "radio", "hidden")):
+                return False
+            if "手机" in ph and "验证码" not in ph:
+                return False
 
+            # 先尝试 force=True 点击聚焦（穿透 6 格验证码样式遮挡层）
+            try:
+                loc.click(force=True, timeout=1500)
+            except Exception:
+                try:
+                    loc.focus(timeout=1000)
+                except Exception:
+                    pass
+
+            # 清空旧内容
+            try:
+                loc.fill("", force=True, timeout=1000)
+            except Exception:
+                pass
+
+            # 方式 1：逐字键盘输入（触发 React/Vue 键盘与受控事件）
+            try:
+                loc.press_sequentially(code, delay=70, timeout=3000)
+            except Exception:
+                page.keyboard.type(code, delay=70)
+
+            # 校验值是否真正写入，若仍为空则用 React 原生 setter 兜底
+            try:
+                val = loc.input_value(timeout=500)
+            except Exception:
+                val = ""
+            if code not in (val or ""):
+                loc.evaluate(
+                    """(el, value) => {
+                        el.focus();
+                        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+                        if (setter) setter.call(el, value);
+                        else el.value = value;
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                    }""",
+                    code,
+                )
+
+            print(f"[Douyin SMS] Filled code via {sel_label} (frame={getattr(frame, 'url', 'main')[:60]})", flush=True)
+            return True
+        except Exception as exc:
+            print(f"[Douyin SMS] Fill attempt failed on {sel_label}: {exc}", flush=True)
+            return False
+
+    # 第一轮：优先匹配可见输入框
     for frame in ordered_frames:
         for sel in input_selectors:
             try:
                 count = min(frame.locator(sel).count(), 6)
                 for i in range(count):
                     loc = frame.locator(sel).nth(i)
-                    if not loc.is_visible(timeout=350):
+                    if not loc.is_visible(timeout=250):
                         continue
-                    ph = (
-                        (loc.get_attribute("placeholder") or "")
-                        + (loc.get_attribute("aria-label") or "")
-                        + (loc.get_attribute("name") or "")
-                    )
-                    # 跳过搜索框与手机号框
-                    if any(k in ph for k in ("搜索", "search", "Search")):
-                        continue
-                    if "手机" in ph and "验证码" not in ph:
-                        continue
-                    loc.click(timeout=1500)
-                    try:
-                        loc.fill("", timeout=1000)
-                    except Exception:
-                        pass
-                    # 使用逐字模拟键盘输入，确保 React/Vue 受控组件触发 onChange 解锁提交按钮
-                    loc.press_sequentially(code, delay=60, timeout=3000)
-                    filled = True
-                    target_frame = frame
-                    print(f"[Douyin SMS] Filled code via selector: {sel}", flush=True)
-                    break
+                    if _try_fill_locator(loc, frame, sel):
+                        filled = True
+                        target_frame = frame
+                        break
                 if filled:
                     break
             except Exception:
@@ -449,7 +491,7 @@ def _handle_submit_sms(page, code: str) -> bool:
         if filled:
             break
 
-    # 兼容 6 格独立单字符验证码框
+    # 第二轮：兼容 6 格独立单字符验证码框
     if not filled and len(code) >= 4:
         for frame in ordered_frames:
             try:
@@ -457,8 +499,8 @@ def _handle_submit_sms(page, code: str) -> bool:
                 if boxes.count() >= len(code):
                     for idx, ch in enumerate(code):
                         box = boxes.nth(idx)
-                        box.click(timeout=1000)
-                        box.press_sequentially(ch, delay=40, timeout=1000)
+                        box.click(force=True, timeout=1000)
+                        box.press_sequentially(ch, delay=50, timeout=1000)
                     filled = True
                     target_frame = frame
                     print("[Douyin SMS] Filled code via split digit boxes", flush=True)
@@ -466,13 +508,32 @@ def _handle_submit_sms(page, code: str) -> bool:
             except Exception:
                 continue
 
+    # 第三轮：兼容隐藏/透明(opacity:0)的 6 格底层输入框（不要求 is_visible）
     if not filled:
-        print("[Douyin SMS] No visible SMS input box found", flush=True)
+        for frame in ordered_frames:
+            for sel in ('input[maxlength="6"]', 'input[type="tel"]', 'input[type="number"]', 'input[type="text"]'):
+                try:
+                    count = min(frame.locator(sel).count(), 4)
+                    for i in range(count):
+                        loc = frame.locator(sel).nth(i)
+                        if _try_fill_locator(loc, frame, f"hidden:{sel}"):
+                            filled = True
+                            target_frame = frame
+                            break
+                    if filled:
+                        break
+                except Exception:
+                    continue
+            if filled:
+                break
+
+    if not filled:
+        print("[Douyin SMS] FAILED: no SMS input box matched in any frame", flush=True)
         return False
 
-    time.sleep(0.6)
+    time.sleep(0.7)
 
-    # 优先在填入验证码的同一个 frame 中寻找提交按钮，避免误点主页面背景按钮
+    # 优先在填入验证码的同一个 frame 中寻找提交按钮
     submit_frames = [target_frame] + [f for f in ordered_frames if f != target_frame] if target_frame else ordered_frames
     submit_selectors = [
         'button:has-text("验证")',
@@ -504,20 +565,18 @@ def _handle_submit_sms(page, code: str) -> bool:
                 count = min(frame.locator(sel).count(), 4)
                 for i in range(count):
                     loc = frame.locator(sel).nth(i)
-                    if not loc.is_visible(timeout=300):
+                    if not loc.is_visible(timeout=250):
                         continue
                     txt = (loc.inner_text(timeout=300) or "").strip()
-                    # 避免误点长文案段落或“获取/重新发送验证码”按钮
                     if len(txt) > 12 or any(skip in txt for skip in ("发送", "获取", "重新", "验证码")):
                         continue
-                    loc.click(timeout=2000)
+                    loc.click(force=True, timeout=2000)
                     print(f"[Douyin SMS] Clicked submit button: {sel} ({txt})", flush=True)
                     time.sleep(1.5)
                     return True
             except Exception:
                 continue
 
-    # 兜底按回车提交
     try:
         page.keyboard.press("Enter")
         print("[Douyin SMS] Pressed Enter as fallback", flush=True)
