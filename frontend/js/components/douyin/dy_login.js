@@ -37,15 +37,18 @@ const DyLoginComponent = {
                         </p>
                     </div>
 
-                    <div id="dy-sms-box" style="display: none; margin: 16px auto; max-width: 400px; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; text-align: left;">
-                        <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 10px; font-size: 0.95rem;">
-                            📩 短信二次验证
+                    <div id="dy-sms-box" style="display: none; margin: 16px auto; max-width: 420px; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; text-align: left;">
+                        <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 6px; font-size: 0.95rem;">
+                            📩 扫码后若需要短信验证（点这里操作）
+                        </div>
+                        <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 10px;">
+                            手机扫码确认后，如果抖音要求短信验证：先点「发送验证码」，再输入手机收到的验证码提交。
                         </div>
                         <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+                            <button id="btn-dy-send-sms" class="btn btn-secondary" style="white-space: nowrap;">📩 发送验证码</button>
                             <input type="text" id="dy-sms-code-input" class="form-input" placeholder="输入手机收到的短信验证码" maxlength="8" style="flex: 1;" />
-                            <button id="btn-dy-send-sms" class="btn btn-secondary" style="white-space: nowrap;">发送验证码</button>
                         </div>
-                        <button id="btn-dy-submit-sms" class="btn btn-primary" style="width: 100%;">✅ 确认提交验证码</button>
+                        <button id="btn-dy-submit-sms" class="btn btn-primary" style="width: 100%;">✅ 提交验证码完成登录</button>
                     </div>
 
                     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px;">
@@ -306,7 +309,7 @@ const DyLoginComponent = {
                         : '打开手机 <strong>抖音 App</strong> → 扫一扫 → 在手机上确认登录';
                 }
                 if (smsBox) {
-                    smsBox.style.display = data.status === 'need_sms' ? 'block' : 'none';
+                    smsBox.style.display = 'block';
                 }
                 return;
             }

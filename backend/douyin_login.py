@@ -215,50 +215,14 @@ def _capture_sms_panel_screenshot(page) -> str:
 def _detect_page_state(page) -> tuple[str, str]:
     """检测当前抖音登录页状态。
     返回 (state_kind, image_data_uri):
-    - ("sms", panel_png): 出现短信二次验证界面
-    - ("captcha", ""): 出现滑块/图形验证码拦截
-    - ("qr", qr_png): 精准找到登录二维码
+    - ("qr", qr_png): 精准找到登录二维码（优先判断，避免未扫码前误判登录框里的“验证码登录”标签）
+    - ("sms", panel_png): 扫码后出现短信二次验证界面
+    - ("captcha", ""): 明确出现图形滑块验证拦截（且非短信验证）
     - ("none", ""): 尚未加载完成
     """
     frames = _all_frames(page)
 
-    # 1. 优先检测是否进入短信二次验证界面
-    sms_indicators = [
-        'input[placeholder*="验证码"]',
-        'text=获取验证码',
-        'text=发送验证码',
-        'text=重新发送',
-        'text=接收短信验证',
-        'text=短信验证码',
-        'text=身份验证',
-    ]
-    for frame in frames:
-        for sel in sms_indicators:
-            try:
-                loc = frame.locator(sel).first
-                if loc.count() > 0 and loc.is_visible(timeout=200):
-                    return "sms", _capture_sms_panel_screenshot(page)
-            except Exception:
-                continue
-
-    # 2. 检测是否触发滑块/图形验证码
-    captcha_selectors = [
-        'iframe[src*="verify"]',
-        'div[class*="captcha"]',
-        'div[id*="captcha"]',
-        'text=请完成下列验证',
-        'text=拖动滑块',
-    ]
-    for frame in frames:
-        for sel in captcha_selectors:
-            try:
-                loc = frame.locator(sel).first
-                if loc.count() > 0 and loc.is_visible(timeout=200):
-                    return "captcha", ""
-            except Exception:
-                continue
-
-    # 3. 精准匹配抖音登录二维码（近似正方形 100~380px）
+    # 1. 优先精准匹配抖音登录二维码（近似正方形 100~380px）
     qr_selectors = [
         'img[aria-label*="二维码"]',
         'img[alt*="二维码"]',
@@ -285,6 +249,46 @@ def _detect_page_state(page) -> tuple[str, str]:
                     if 100 <= w <= 380 and 100 <= h <= 380 and 0.8 <= (w / h) <= 1.25:
                         raw = loc.screenshot(type="png", timeout=3000)
                         return "qr", "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+            except Exception:
+                continue
+
+    # 2. 二维码消失后，检测是否进入短信二次验证界面（含 verifycenter 等 iframe）
+    sms_indicators = [
+        'input[placeholder*="验证码"]',
+        'text=获取验证码',
+        'text=获取短信验证码',
+        'text=发送验证码',
+        'text=发送短信',
+        'text=重新发送',
+        'text=重新获取',
+        'text=接收短信',
+        'text=短信验证',
+        'text=手机验证',
+        'text=身份验证',
+        'text=安全验证',
+    ]
+    for frame in frames:
+        for sel in sms_indicators:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=200):
+                    return "sms", _capture_sms_panel_screenshot(page)
+            except Exception:
+                continue
+
+    # 3. 仅当明确出现图形滑块/点选验证码文案时才判定为 captcha（不再误杀 verify 短信 iframe）
+    captcha_selectors = [
+        'text=拖动滑块',
+        'text=请完成下列验证',
+        'text=向右滑动',
+        'text=点击图中',
+    ]
+    for frame in frames:
+        for sel in captcha_selectors:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=200):
+                    return "captcha", ""
             except Exception:
                 continue
 
@@ -328,23 +332,55 @@ def _try_open_login_modal(page):
 
 
 def _handle_send_sms(page) -> bool:
-    """在页面/iframe 中点击发送短信验证码按钮。"""
+    """在页面/iframe 中触发短信验证：若先出现验证方式选择页，先点选短信验证，再点击发送验证码按钮。"""
+    # 1. 若弹出的是“选择验证方式”页面，先点击“短信验证 / 手机号验证”
+    mode_selectors = [
+        'text=短信验证',
+        'text=手机号验证',
+        'text=手机短信验证',
+        'text=接收短信验证',
+    ]
+    for frame in _all_frames(page):
+        for sel in mode_selectors:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=300):
+                    # 避免误点标题文本，优先点击可交互元素或直接尝试点击
+                    loc.click(timeout=1500)
+                    time.sleep(0.8)
+                    break
+            except Exception:
+                continue
+
+    # 2. 点击发送/获取短信验证码按钮
     selectors = [
         'button:has-text("获取验证码")',
+        'button:has-text("获取短信验证码")',
         'button:has-text("发送验证码")',
+        'button:has-text("发送短信")',
+        'button:has-text("重新获取")',
         'button:has-text("重新发送")',
         'span:has-text("获取验证码")',
+        'span:has-text("获取短信验证码")',
         'span:has-text("发送验证码")',
+        'span:has-text("重新获取")',
         'div:has-text("获取验证码"):not(:has(div))',
         'div:has-text("发送验证码"):not(:has(div))',
+        '[class*="send-code"]',
+        '[class*="get-code"]',
+        '[class*="sendCode"]',
+        '[class*="getCode"]',
         'text=获取验证码',
+        'text=获取短信验证码',
         'text=发送验证码',
+        'text=重新获取',
+        'text=重新发送',
     ]
     for frame in _all_frames(page):
         for sel in selectors:
             try:
                 loc = frame.locator(sel).first
-                if loc.count() > 0 and loc.is_visible(timeout=400):
+                if loc.count() > 0 and loc.is_visible(timeout=350):
                     loc.click(timeout=2500)
                     time.sleep(1.0)
                     return True
@@ -367,11 +403,19 @@ def _handle_submit_sms(page, code: str) -> bool:
     for frame in _all_frames(page):
         for sel in input_selectors:
             try:
-                loc = frame.locator(sel).first
-                if loc.count() > 0 and loc.is_visible(timeout=400):
+                count = min(frame.locator(sel).count(), 4)
+                for i in range(count):
+                    loc = frame.locator(sel).nth(i)
+                    if not loc.is_visible(timeout=400):
+                        continue
+                    ph = (loc.get_attribute("placeholder") or "") + (loc.get_attribute("aria-label") or "")
+                    if "手机" in ph and "验证码" not in ph:
+                        continue
                     loc.click(timeout=1500)
                     loc.fill(code, timeout=2000)
                     filled = True
+                    break
+                if filled:
                     break
             except Exception:
                 continue
@@ -448,7 +492,11 @@ def _do_headless_qr_login():
                 )
                 page = context.pages[0] if context.pages else context.new_page()
 
-                # 先检查持久化目录里是否已经有有效登录态（用户点重新扫码时先清旧登录态）
+                # 清除旧 Cookie 以便重新扫码切换账号，同时保留持久化目录中的设备指纹与缓存
+                try:
+                    context.clear_cookies()
+                except Exception:
+                    pass
                 _set_state("scanning", "正在打开抖音登录页...")
                 try:
                     page.goto("https://www.douyin.com/user/self", wait_until="domcontentloaded", timeout=30000)
