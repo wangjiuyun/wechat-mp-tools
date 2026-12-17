@@ -156,7 +156,7 @@ def _reset_task_state(total: int = 0, task_type: str = "batch"):
 
 def ensure_douyin_dirs():
     """确保抖音下载目录存在"""
-    DOUYIN_DIR.mkdir(parents=True, exist_ok=True)
+    get_douyin_dir().mkdir(parents=True, exist_ok=True)
 
 
 from backend.douyin_mstoken import get_real_ms_token
@@ -221,7 +221,7 @@ def add_history_item(title: str, item_type: str, file_path: str, size_bytes: int
         from backend.douyin_locations import history_post_id, remember_location
         record["aweme_id"] = aweme_id or history_post_id(record) or ""
         # Keep the durable lookup even after the visible history's 150-item cap.
-        remember_location(HISTORY_FILE.with_name("douyin_download_locations.json"), DOUYIN_DIR, record)
+        remember_location(HISTORY_FILE.with_name("douyin_download_locations.json"), get_douyin_dir(), record)
         history.insert(0, record)
         _save_douyin_history(history[:150])
 
@@ -230,7 +230,7 @@ def _download_locations(post_ids):
     from backend.douyin_locations import lookup_locations
     with _history_lock:
         history = load_json(HISTORY_FILE, [])
-        return lookup_locations(post_ids, history if isinstance(history, list) else [], DOUYIN_DIR,
+        return lookup_locations(post_ids, history if isinstance(history, list) else [], get_douyin_dir(),
                                 HISTORY_FILE.with_name("douyin_download_locations.json"))
 
 
@@ -4103,7 +4103,7 @@ def reveal_download():
     if path is None or not path.exists():
         return jsonify({"error": "本地文件不存在或已移动，请重新下载", "location": locations[post_id]}), 404
     # Recheck the resolved path immediately before invoking the file manager.
-    if safe_download_path(str(path), DOUYIN_DIR) != path:
+    if safe_download_path(str(path), get_douyin_dir()) != path:
         return jsonify({"error": "下载位置不可用"}), 400
     try:
         show_in_file_manager(path)
@@ -4293,17 +4293,18 @@ def _run_multi_urls_download_task(urls: list[str], save_root: Path):
             media_info = DouyinClient.parse_media_info(detail)
             if not media_info.get("urls"):
                 raise ValueError("未获取到无水印下载地址")
-            _set_task_state(current_title=f"[{idx}/{len(urls)}] {media_info.get('title', aweme_id)[:40]}")
-            download_media(media_info, save_root)
+            _set_task_state(current_index=idx, current_title=f"[{idx}/{len(urls)}] {media_info.get('title', aweme_id)[:40]}")
+            res = download_media(media_info, save_root)
             completed += 1
-            _set_task_state(completed=completed, failed=failed)
+            saved_p = res.get("path", "") if isinstance(res, dict) else ""
+            _set_task_state(downloaded_count=completed, failed_count=failed, last_saved_path=saved_p)
             _add_log(f"✅ [{idx}/{len(urls)}] 下载成功: {media_info.get('title', aweme_id)[:40]}")
         except Exception as exc:
             failed += 1
-            _set_task_state(completed=completed, failed=failed)
+            _set_task_state(downloaded_count=completed, failed_count=failed)
             _add_log(f"❌ [{idx}/{len(urls)}] 下载失败 ({raw_url[:36]}): {exc}")
 
-    _set_task_state(status="completed", completed=completed, failed=failed)
+    _set_task_state(status="completed", downloaded_count=completed, failed_count=failed)
     _add_log(f"🎉 批量下载完成：成功 {completed}，失败 {failed}")
 
 
@@ -4633,17 +4634,18 @@ def api_download_comments():
         comments = client.get_all_comments(aweme_id, max_comments=max_comments, include_replies=include_replies)
 
         # 确定保存目录：与视频保存在同一作者目录下
+        base_dir = get_douyin_dir()
         if save_dir_str:
             target_dir = Path(save_dir_str)
         elif source_name:
-            target_dir = DOUYIN_DIR / clean_filename(source_name)
+            target_dir = base_dir / clean_filename(source_name)
         elif nickname:
-            target_dir = DOUYIN_DIR / clean_filename(nickname)
+            target_dir = base_dir / clean_filename(nickname)
         else:
             # 尝试在已有下载目录中寻找此 aweme_id 的视频文件所在目录
             found_dir = None
-            if DOUYIN_DIR.exists():
-                for sub in DOUYIN_DIR.iterdir():
+            if base_dir.exists():
+                for sub in base_dir.iterdir():
                     if sub.is_dir() and sub.name != "comments":
                         for f in sub.iterdir():
                             if aweme_id in f.name:
@@ -4651,7 +4653,7 @@ def api_download_comments():
                                 break
                     if found_dir:
                         break
-            target_dir = found_dir if found_dir else (DOUYIN_DIR / clean_filename(title))
+            target_dir = found_dir if found_dir else (base_dir / clean_filename(title))
 
         target_dir.mkdir(parents=True, exist_ok=True)
 
@@ -4672,7 +4674,7 @@ def api_download_comments():
             json.dump(output_payload, f, ensure_ascii=False, indent=2)
 
         _add_log(f"✅ 评论抓取完成！共抓取 {len(comments)} 条评论，已保存至: {file_path.name}")
-        record_source = source_name or nickname or (target_dir.name if target_dir != DOUYIN_DIR else "单条解析")
+        record_source = source_name or nickname or (target_dir.name if target_dir != base_dir else "单条解析")
         add_history_item(f"{title} (评论)", "评论", file_path, file_path.stat().st_size, source=record_source)
 
         return jsonify({

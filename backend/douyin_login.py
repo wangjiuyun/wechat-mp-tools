@@ -1,31 +1,35 @@
 """
 抖音统一登录模块
 支持：
-1. 网页内无头扫码登录（Playwright headless 截取抖音登录二维码实时推送到前端，兼容 Docker / 服务器）
-2. 手动配置与验证 Cookie（带 5 分钟内存缓存）
+1. 网页内无头扫码登录（Playwright headless + 持久化设备目录，兼容 Docker / 服务器）
+2. 扫码触发短信二次验证时，支持在网页内点击发送短信并提交手机收到的验证码
+3. 手动配置与验证 Cookie（带 5 分钟内存缓存）
 """
 
 import base64
+import queue
 import threading
 import time
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 from playwright.sync_api import sync_playwright
 
-from backend.config import get_settings, save_settings
-from backend.runtime import launch_chromium
+from backend.config import DATA_DIR, get_settings, save_settings
+from backend.runtime import launch_persistent_context
 
 douyin_login_bp = Blueprint("douyin_login", __name__, url_prefix="/api/douyin-auth")
 
 LOGIN_MARKER_KEYS = {"sessionid", "sessionid_ss", "sid_guard", "uid_tt"}
+BROWSER_PROFILE_DIR = DATA_DIR / "douyin_browser_profile"
 
 _login_state = {
-    "status": "idle",      # idle / scanning / success / error / cancelled
+    "status": "idle",      # idle / scanning / need_sms / success / error / cancelled
     "message": "",
-    "qrcode": "",          # data:image/png;base64,...
+    "qrcode": "",          # data:image/png;base64,... (二维码或短信验证提示图)
     "updated_at": 0.0,
 }
 _login_lock = threading.Lock()
 _cancel_event = threading.Event()
+_action_queue: queue.Queue = queue.Queue()
 
 # ── 抖音凭证验证缓存 ──────────────────────────────────────────
 _douyin_cache = {
@@ -145,6 +149,14 @@ def _set_state(status: str, message: str = "", qrcode: str | None = None):
             _login_state["qrcode"] = qrcode
 
 
+def _clear_action_queue():
+    while True:
+        try:
+            _action_queue.get_nowait()
+        except queue.Empty:
+            break
+
+
 def _has_login_cookie(cookies: list) -> bool:
     cookie_names = {c.get("name", "") for c in cookies}
     for c in cookies:
@@ -166,20 +178,70 @@ def _serialize_cookies(cookies: list) -> str:
     return "; ".join(f"{k}={v}" for k, v in cookie_dict.items())
 
 
-def _capture_qr_data_uri(page) -> tuple[str, str]:
-    """在主页面及所有 iframe 中精准定位抖音登录二维码。
-    返回 (qr_data_uri, hint)：
-    - 成功找到二维码时返回 ("data:image/png;base64,...", "")
-    - 若遇到滑块/验证码拦截，返回 ("", "captcha")
-    - 未加载完成时返回 ("", "")
-    """
-    frames = []
+def _all_frames(page) -> list:
     try:
-        frames = [page] + [f for f in page.frames if f != page.main_frame]
+        return [page] + [f for f in page.frames if f != page.main_frame]
     except Exception:
-        frames = [page]
+        return [page]
 
-    # 1. 检测是否触发抖音风控验证码/滑块
+
+def _capture_sms_panel_screenshot(page) -> str:
+    """截取短信验证弹窗区域，方便用户看到当前提示（如手机号尾号、倒计时或错误提示）。"""
+    panel_selectors = [
+        'div[class*="verify"]',
+        'div[class*="second-verify"]',
+        'div[class*="login-panel"]',
+        'div[id*="login-full-panel"]',
+        'div[role="dialog"]',
+    ]
+    for frame in _all_frames(page):
+        for sel in panel_selectors:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=300):
+                    box = loc.bounding_box()
+                    if box and 220 <= box.get("width", 0) <= 900 and 160 <= box.get("height", 0) <= 750:
+                        raw = loc.screenshot(type="png", timeout=3000)
+                        return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+            except Exception:
+                continue
+    try:
+        raw = page.screenshot(type="png", clip={"x": 340, "y": 140, "width": 600, "height": 500}, timeout=3000)
+        return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+    except Exception:
+        return ""
+
+
+def _detect_page_state(page) -> tuple[str, str]:
+    """检测当前抖音登录页状态。
+    返回 (state_kind, image_data_uri):
+    - ("sms", panel_png): 出现短信二次验证界面
+    - ("captcha", ""): 出现滑块/图形验证码拦截
+    - ("qr", qr_png): 精准找到登录二维码
+    - ("none", ""): 尚未加载完成
+    """
+    frames = _all_frames(page)
+
+    # 1. 优先检测是否进入短信二次验证界面
+    sms_indicators = [
+        'input[placeholder*="验证码"]',
+        'text=获取验证码',
+        'text=发送验证码',
+        'text=重新发送',
+        'text=接收短信验证',
+        'text=短信验证码',
+        'text=身份验证',
+    ]
+    for frame in frames:
+        for sel in sms_indicators:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=200):
+                    return "sms", _capture_sms_panel_screenshot(page)
+            except Exception:
+                continue
+
+    # 2. 检测是否触发滑块/图形验证码
     captcha_selectors = [
         'iframe[src*="verify"]',
         'div[class*="captcha"]',
@@ -192,11 +254,11 @@ def _capture_qr_data_uri(page) -> tuple[str, str]:
             try:
                 loc = frame.locator(sel).first
                 if loc.count() > 0 and loc.is_visible(timeout=200):
-                    return "", "captcha"
+                    return "captcha", ""
             except Exception:
                 continue
 
-    # 2. 精准匹配抖音登录二维码元素（要求接近正方形，避免误截整页）
+    # 3. 精准匹配抖音登录二维码（近似正方形 100~380px）
     qr_selectors = [
         'img[aria-label*="二维码"]',
         'img[alt*="二维码"]',
@@ -220,24 +282,17 @@ def _capture_qr_data_uri(page) -> tuple[str, str]:
                     if not box:
                         continue
                     w, h = box.get("width", 0), box.get("height", 0)
-                    # 二维码一定是近似正方形，且尺寸在 100~380px 之间
                     if 100 <= w <= 380 and 100 <= h <= 380 and 0.8 <= (w / h) <= 1.25:
                         raw = loc.screenshot(type="png", timeout=3000)
-                        return "data:image/png;base64," + base64.b64encode(raw).decode("ascii"), ""
+                        return "qr", "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
             except Exception:
                 continue
 
-    return "", ""
+    return "none", ""
 
 
 def _try_open_login_modal(page):
     """尝试触发抖音登录弹窗并切换到扫码登录标签。"""
-    frames = []
-    try:
-        frames = [page] + [f for f in page.frames if f != page.main_frame]
-    except Exception:
-        frames = [page]
-
     login_triggers = [
         'button:has-text("登录")',
         '[data-e2e="login-button"]',
@@ -260,7 +315,7 @@ def _try_open_login_modal(page):
         'span:has-text("扫码登录")',
         '[class*="scan-code-tab"]',
     ]
-    for frame in frames:
+    for frame in _all_frames(page):
         for sel in qr_tabs:
             try:
                 loc = frame.locator(sel).first
@@ -272,33 +327,130 @@ def _try_open_login_modal(page):
                 continue
 
 
+def _handle_send_sms(page) -> bool:
+    """在页面/iframe 中点击发送短信验证码按钮。"""
+    selectors = [
+        'button:has-text("获取验证码")',
+        'button:has-text("发送验证码")',
+        'button:has-text("重新发送")',
+        'span:has-text("获取验证码")',
+        'span:has-text("发送验证码")',
+        'div:has-text("获取验证码"):not(:has(div))',
+        'div:has-text("发送验证码"):not(:has(div))',
+        'text=获取验证码',
+        'text=发送验证码',
+    ]
+    for frame in _all_frames(page):
+        for sel in selectors:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=400):
+                    loc.click(timeout=2500)
+                    time.sleep(1.0)
+                    return True
+            except Exception:
+                continue
+    return False
+
+
+def _handle_submit_sms(page, code: str) -> bool:
+    """将用户输入的短信验证码填入页面并点击确认按钮。"""
+    filled = False
+    input_selectors = [
+        'input[placeholder*="验证码"]',
+        'input[aria-label*="验证码"]',
+        'input[type="tel"]',
+        'input[type="number"]',
+        'input[maxlength="6"]',
+        'input[maxlength="4"]',
+    ]
+    for frame in _all_frames(page):
+        for sel in input_selectors:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=400):
+                    loc.click(timeout=1500)
+                    loc.fill(code, timeout=2000)
+                    filled = True
+                    break
+            except Exception:
+                continue
+        if filled:
+            break
+
+    # 兼容 6 格独立单字符验证码框
+    if not filled and len(code) >= 4:
+        for frame in _all_frames(page):
+            try:
+                boxes = frame.locator('input[maxlength="1"]')
+                if boxes.count() >= len(code):
+                    for idx, ch in enumerate(code):
+                        boxes.nth(idx).fill(ch, timeout=1000)
+                    filled = True
+                    break
+            except Exception:
+                continue
+
+    if not filled:
+        return False
+
+    time.sleep(0.5)
+    submit_selectors = [
+        'button:has-text("确定")',
+        'button:has-text("验证")',
+        'button:has-text("提交")',
+        'button:has-text("下一步")',
+        'button:has-text("登录")',
+        'button[type="submit"]',
+        'div:has-text("验证"):not(:has(div))',
+        'div:has-text("确定"):not(:has(div))',
+    ]
+    for frame in _all_frames(page):
+        for sel in submit_selectors:
+            try:
+                loc = frame.locator(sel).first
+                if loc.count() > 0 and loc.is_visible(timeout=400):
+                    loc.click(timeout=2000)
+                    time.sleep(1.5)
+                    return True
+            except Exception:
+                continue
+    # 部分页面输入满 6 位会自动提交，按回车兜底
+    try:
+        page.keyboard.press("Enter")
+    except Exception:
+        pass
+    time.sleep(1.5)
+    return True
+
+
 def _do_headless_qr_login():
     _set_state("scanning", "正在启动无头浏览器加载抖音登录二维码...", qrcode="")
+    BROWSER_PROFILE_DIR.mkdir(parents=True, exist_ok=True)
 
     try:
         with sync_playwright() as p:
-            browser = launch_chromium(
+            context = launch_persistent_context(
                 p.chromium,
+                BROWSER_PROFILE_DIR,
                 headless=True,
                 args=["--disable-blink-features=AutomationControlled"],
+                viewport={"width": 1280, "height": 800},
+                user_agent=(
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/133.0.0.0 Safari/537.36"
+                ),
             )
             try:
-                context = browser.new_context(
-                    viewport={"width": 1280, "height": 800},
-                    user_agent=(
-                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) "
-                        "Chrome/133.0.0.0 Safari/537.36"
-                    ),
-                )
                 context.add_init_script(
                     "Object.defineProperty(navigator, 'webdriver', {get: () => undefined})"
                 )
-                page = context.new_page()
+                page = context.pages[0] if context.pages else context.new_page()
 
+                # 先检查持久化目录里是否已经有有效登录态（用户点重新扫码时先清旧登录态）
                 _set_state("scanning", "正在打开抖音登录页...")
                 try:
-                    # 访问个人页在未登录状态下会更直接触发登录弹窗
                     page.goto("https://www.douyin.com/user/self", wait_until="domcontentloaded", timeout=30000)
                 except Exception:
                     pass
@@ -311,28 +463,42 @@ def _do_headless_qr_login():
                 _try_open_login_modal(page)
                 time.sleep(1.5)
 
-                qr, hint = _capture_qr_data_uri(page)
-                if hint == "captcha":
-                    _set_state(
-                        "error",
-                        "抖音在无头模式下触发了安全滑块验证，无法直接展示二维码。请展开下方「手动粘贴 Cookie」填入本地浏览器的 Cookie 登录。",
-                        qrcode="",
-                    )
-                    return
-                if qr:
-                    _set_state("scanning", "请使用抖音 App 扫描下方二维码并在手机上确认登录", qrcode=qr)
-                else:
-                    _set_state("scanning", "正在等待二维码渲染，请稍候...", qrcode="")
-
-                deadline = time.time() + 180
-                last_capture = time.time()
+                deadline = time.time() + 240  # 留足时间给扫码 + 短信验证
+                last_capture = 0.0
                 no_qr_retries = 0
+                sms_auto_sent = False
 
                 while time.time() < deadline:
                     if _cancel_event.is_set():
                         _set_state("cancelled", "登录已取消", qrcode="")
                         return
 
+                    # 1. 处理前端发来的短信交互指令（必须在 Playwright 同线程执行）
+                    while True:
+                        try:
+                            action, payload = _action_queue.get_nowait()
+                        except queue.Empty:
+                            break
+                        if action == "send_sms":
+                            ok = _handle_send_sms(page)
+                            snap = _capture_sms_panel_screenshot(page)
+                            _set_state(
+                                "need_sms",
+                                "已点击发送短信验证码，请查收手机短信并在下方输入验证码" if ok else "未找到发送按钮（可能已自动发送），请直接输入收到的短信验证码",
+                                qrcode=snap,
+                            )
+                            last_capture = time.time()
+                        elif action == "submit_sms":
+                            ok = _handle_submit_sms(page, payload)
+                            snap = _capture_sms_panel_screenshot(page)
+                            _set_state(
+                                "need_sms",
+                                "已提交验证码，正在校验登录状态..." if ok else "未找到验证码输入框，请查看上方弹窗或重新扫码",
+                                qrcode=snap,
+                            )
+                            last_capture = time.time()
+
+                    # 2. 检查是否已经拿到登录 Cookie
                     cookies = context.cookies()
                     if _has_login_cookie(cookies):
                         cookie_str = _serialize_cookies(cookies)
@@ -344,31 +510,50 @@ def _do_headless_qr_login():
                             _set_state("success", "登录成功！Cookie 已自动保存", qrcode="")
                             return
 
-                    if time.time() - last_capture >= 2.5:
+                    # 3. 定期检测页面状态并刷新截图
+                    if time.time() - last_capture >= 2.2:
                         try:
                             refresh_btn = page.locator('text=点击刷新').first
-                            if refresh_btn.count() > 0 and refresh_btn.is_visible(timeout=300):
+                            if refresh_btn.count() > 0 and refresh_btn.is_visible(timeout=250):
                                 refresh_btn.click(timeout=1000)
                                 time.sleep(0.8)
                         except Exception:
                             pass
 
-                        qr, hint = _capture_qr_data_uri(page)
-                        if hint == "captcha":
+                        kind, img = _detect_page_state(page)
+                        if kind == "sms":
+                            no_qr_retries = 0
+                            if not sms_auto_sent:
+                                sms_auto_sent = True
+                                sent = _handle_send_sms(page)
+                                img = _capture_sms_panel_screenshot(page) or img
+                                msg = (
+                                    "已自动发送短信验证码，请查收手机短信并在下方输入验证码提交"
+                                    if sent
+                                    else "抖音要求短信二次验证，请在下方输入手机收到的验证码（如未收到可点「重新发送」）"
+                                )
+                                _set_state("need_sms", msg, qrcode=img)
+                            else:
+                                _set_state(
+                                    "need_sms",
+                                    "请输入手机收到的短信验证码并提交（如未收到可点「重新发送」）",
+                                    qrcode=img,
+                                )
+                        elif kind == "captcha":
                             _set_state(
                                 "error",
-                                "抖音触发了安全验证，无法在无头容器中自动扫码。请展开下方「手动粘贴 Cookie」完成登录。",
+                                "抖音触发了图形滑块安全验证，无法在无头容器中自动完成。请展开下方「手动粘贴 Cookie」完成登录。",
                                 qrcode="",
                             )
                             return
-                        if qr:
+                        elif kind == "qr":
                             no_qr_retries = 0
-                            _set_state("scanning", "请使用抖音 App 扫描下方二维码并在手机上确认登录", qrcode=qr)
+                            _set_state("scanning", "请使用抖音 App 扫描下方二维码并在手机上确认登录", qrcode=img)
                         else:
                             no_qr_retries += 1
                             if no_qr_retries <= 3:
                                 _try_open_login_modal(page)
-                            elif no_qr_retries >= 6:
+                            elif no_qr_retries >= 8:
                                 _set_state(
                                     "error",
                                     "未能加载出抖音扫码二维码（可能被风控拦截或页面未弹出登录框）。请展开下方「手动粘贴 Cookie」完成登录。",
@@ -377,12 +562,12 @@ def _do_headless_qr_login():
                                 return
                         last_capture = time.time()
 
-                    time.sleep(0.8)
+                    time.sleep(0.5)
 
-                _set_state("error", "扫码超时（3 分钟未确认），请重新点击开始扫码", qrcode="")
+                _set_state("error", "登录超时（4 分钟未完成），请重新点击开始扫码", qrcode="")
             finally:
                 try:
-                    browser.close()
+                    context.close()
                 except Exception:
                     pass
 
@@ -396,35 +581,61 @@ def _do_headless_qr_login():
 def start_login():
     """启动网页内无头扫码登录"""
     with _login_lock:
-        if _login_state["status"] == "scanning":
-            if time.time() - _login_state.get("updated_at", 0) > 190:
+        if _login_state["status"] in ("scanning", "need_sms"):
+            if time.time() - _login_state.get("updated_at", 0) > 250:
                 _login_state["status"] = "idle"
             else:
-                return jsonify({"error": "正在等待扫码，请勿重复启动"}), 400
+                return jsonify({"error": "正在登录中，请先完成当前流程或点击取消"}), 400
 
     _cancel_event.clear()
+    _clear_action_queue()
     threading.Thread(target=_do_headless_qr_login, daemon=True).start()
     return jsonify({"message": "正在获取抖音登录二维码..."})
+
+
+@douyin_login_bp.route("/send-sms", methods=["POST"])
+def send_sms():
+    """在二次验证弹窗中点击发送短信验证码"""
+    with _login_lock:
+        if _login_state["status"] not in ("scanning", "need_sms"):
+            return jsonify({"error": "当前不在扫码/验证流程中"}), 400
+    _action_queue.put(("send_sms", ""))
+    return jsonify({"message": "正在触发发送短信验证码..."})
+
+
+@douyin_login_bp.route("/submit-sms", methods=["POST"])
+def submit_sms():
+    """提交用户收到的手机短信验证码"""
+    data = request.get_json() or {}
+    code = str(data.get("code", "")).strip()
+    if not code or not code.isdigit() or len(code) < 4 or len(code) > 8:
+        return jsonify({"error": "请输入 4~8 位数字短信验证码"}), 400
+    with _login_lock:
+        if _login_state["status"] not in ("scanning", "need_sms"):
+            return jsonify({"error": "当前不在验证流程中，请重新扫码"}), 400
+    _action_queue.put(("submit_sms", code))
+    return jsonify({"message": "已提交验证码，正在校验..."})
 
 
 @douyin_login_bp.route("/cancel", methods=["POST"])
 def cancel_login():
     """取消扫码登录"""
     _cancel_event.set()
+    _clear_action_queue()
     _set_state("cancelled", "登录已取消", qrcode="")
     return jsonify({"message": "已取消登录"})
 
 
 @douyin_login_bp.route("/status", methods=["GET"])
 def get_status():
-    """获取抖音登录状态与当前二维码"""
+    """获取抖音登录状态与当前二维码/短信验证状态"""
     with _login_lock:
         state_copy = dict(_login_state)
 
-    if state_copy["status"] == "scanning":
+    if state_copy["status"] in ("scanning", "need_sms"):
         return jsonify({
             "logged_in": False,
-            "status": "scanning",
+            "status": state_copy["status"],
             "message": state_copy["message"],
             "qrcode": state_copy["qrcode"],
         })

@@ -28,13 +28,24 @@ const DyLoginComponent = {
                         点击下方按钮获取登录二维码
                     </div>
 
-                    <div id="dy-qr-container" style="display: none; margin: 16px auto; max-width: 340px;">
+                    <div id="dy-qr-container" style="display: none; margin: 16px auto; max-width: 380px;">
                         <div style="background: #fff; padding: 12px; border-radius: 12px; display: inline-block; box-shadow: 0 6px 24px rgba(0,0,0,0.25);">
-                            <img id="dy-qr-img" src="" alt="抖音登录二维码" style="max-width: 100%; max-height: 300px; display: block; border-radius: 6px;" />
+                            <img id="dy-qr-img" src="" alt="抖音登录二维码" style="max-width: 100%; max-height: 320px; display: block; border-radius: 6px;" />
                         </div>
-                        <p style="margin-top: 10px; font-size: 0.85rem; color: var(--text-secondary);">
+                        <p id="dy-qr-caption" style="margin-top: 10px; font-size: 0.85rem; color: var(--text-secondary);">
                             打开手机 <strong>抖音 App</strong> → 扫一扫 → 在手机上确认登录
                         </p>
+                    </div>
+
+                    <div id="dy-sms-box" style="display: none; margin: 16px auto; max-width: 400px; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; text-align: left;">
+                        <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 10px; font-size: 0.95rem;">
+                            📩 短信二次验证
+                        </div>
+                        <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+                            <input type="text" id="dy-sms-code-input" class="form-input" placeholder="输入手机收到的短信验证码" maxlength="8" style="flex: 1;" />
+                            <button id="btn-dy-send-sms" class="btn btn-secondary" style="white-space: nowrap;">发送验证码</button>
+                        </div>
+                        <button id="btn-dy-submit-sms" class="btn btn-primary" style="width: 100%;">✅ 确认提交验证码</button>
                     </div>
 
                     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px;">
@@ -75,6 +86,11 @@ const DyLoginComponent = {
         document.getElementById('btn-dy-start-login')?.addEventListener('click', () => this.startLogin());
         document.getElementById('btn-dy-cancel-login')?.addEventListener('click', () => this.cancelLogin());
         document.getElementById('btn-dy-logout')?.addEventListener('click', () => this.logout());
+        document.getElementById('btn-dy-send-sms')?.addEventListener('click', () => this.sendSms());
+        document.getElementById('btn-dy-submit-sms')?.addEventListener('click', () => this.submitSms());
+        document.getElementById('dy-sms-code-input')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') this.submitSms();
+        });
 
         this.checkStatus();
         this.loadSettings();
@@ -177,6 +193,58 @@ const DyLoginComponent = {
         }
     },
 
+    async sendSms() {
+        const btn = document.getElementById('btn-dy-send-sms');
+        try {
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '发送中...';
+            }
+            const res = await API.douyin.auth.sendSms();
+            Toast.info(res.message || '已触发发送短信验证码');
+            setTimeout(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = '重新发送';
+                }
+            }, 5000);
+        } catch (err) {
+            Toast.error(err.message || '发送失败');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '发送验证码';
+            }
+        }
+    },
+
+    async submitSms() {
+        const input = document.getElementById('dy-sms-code-input');
+        const btn = document.getElementById('btn-dy-submit-sms');
+        const code = (input ? input.value : '').trim();
+        if (!/^\d{4,8}$/.test(code)) {
+            Toast.warning('请输入 4~8 位数字短信验证码');
+            return;
+        }
+        try {
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '提交中...';
+            }
+            const res = await API.douyin.auth.submitSms(code);
+            Toast.info(res.message || '已提交验证码，正在校验...');
+            if (input) input.value = '';
+        } catch (err) {
+            Toast.error(err.message || '提交失败');
+        } finally {
+            setTimeout(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = '✅ 确认提交验证码';
+                }
+            }, 1500);
+        }
+    },
+
     async cancelLogin() {
         const startBtn = document.getElementById('btn-dy-start-login');
         const cancelBtn = document.getElementById('btn-dy-cancel-login');
@@ -210,6 +278,8 @@ const DyLoginComponent = {
         const statusEl = document.getElementById('dy-login-status');
         const qrContainer = document.getElementById('dy-qr-container');
         const qrImg = document.getElementById('dy-qr-img');
+        const qrCaption = document.getElementById('dy-qr-caption');
+        const smsBox = document.getElementById('dy-sms-box');
         const accountCard = document.getElementById('dy-account-card');
         const accountAvatar = document.getElementById('dy-account-avatar');
         const accountName = document.getElementById('dy-account-name');
@@ -218,26 +288,35 @@ const DyLoginComponent = {
         try {
             const data = await API.douyin.auth.status();
 
-            if (data.status === 'scanning') {
+            if (data.status === 'scanning' || data.status === 'need_sms') {
                 if (startBtn) startBtn.disabled = true;
                 if (cancelBtn) cancelBtn.style.display = 'inline-flex';
                 if (accountCard) accountCard.style.display = 'none';
                 if (statusEl) {
                     statusEl.textContent = data.message || '请使用抖音 App 扫码登录';
-                    statusEl.style.color = 'var(--primary)';
+                    statusEl.style.color = data.status === 'need_sms' ? 'var(--warning)' : 'var(--primary)';
                 }
                 if (data.qrcode && qrContainer && qrImg) {
                     qrImg.src = data.qrcode;
                     qrContainer.style.display = 'block';
                 }
+                if (qrCaption) {
+                    qrCaption.innerHTML = data.status === 'need_sms'
+                        ? '上方为抖音当前验证提示，请在下方完成短信验证'
+                        : '打开手机 <strong>抖音 App</strong> → 扫一扫 → 在手机上确认登录';
+                }
+                if (smsBox) {
+                    smsBox.style.display = data.status === 'need_sms' ? 'block' : 'none';
+                }
                 return;
             }
 
-            // 非 scanning 状态停止轮询
+            // 非 scanning/need_sms 状态停止轮询
             this.stopPolling();
             if (startBtn) startBtn.disabled = false;
             if (cancelBtn) cancelBtn.style.display = 'none';
             if (qrContainer) qrContainer.style.display = 'none';
+            if (smsBox) smsBox.style.display = 'none';
 
             if (data.logged_in) {
                 const info = data.account_info || {};

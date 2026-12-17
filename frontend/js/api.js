@@ -75,6 +75,8 @@ const API = {
             start: () => API.post('/api/douyin-auth/start'),
             cancel: () => API.post('/api/douyin-auth/cancel'),
             status: () => API.get('/api/douyin-auth/status', { showError: false }),
+            sendSms: () => API.post('/api/douyin-auth/send-sms'),
+            submitSms: (code) => API.post('/api/douyin-auth/submit-sms', { code }),
             logout: () => API.post('/api/douyin-auth/logout'),
         },
         downloadSingle(url) { return API.post('/api/douyin/download-single', { url }); },

@@ -334,6 +334,16 @@ const DyParsePage = {
             return;
         }
 
+        // 多条链接时直接提示一键批量下载，避免把多行文本发给单链接检测接口
+        const multiLinks = typeof DownloadLinks !== 'undefined' ? DownloadLinks.extract(url) : [];
+        if (multiLinks.length > 1) {
+            const statusDiv = document.getElementById('dy-detection-status');
+            const statusText = document.getElementById('dy-detection-text');
+            if (statusText) statusText.textContent = `已识别 ${multiLinks.length} 条抖音链接，点击右侧「⚡ 一键下载」即可全部批量下载`;
+            if (statusDiv) statusDiv.style.display = 'flex';
+            return;
+        }
+
         const detectBtn = document.getElementById('dy-detect-btn');
         detectBtn.disabled = true;
         detectBtn.textContent = '检测中...';
@@ -667,7 +677,7 @@ const DyParsePage = {
         }
 
         const quickBtn = document.getElementById('dy-quick-download-btn');
-        const progressCard = document.getElementById('dy-progress-card');
+        const progressCard = document.getElementById('dy-download-status');
         const logContainer = document.getElementById('dy-log-container');
         if (quickBtn) {
             quickBtn.disabled = true;
@@ -910,7 +920,11 @@ const DyParsePage = {
                 if(data.last_saved_path)this.lastSavedPath=data.last_saved_path;
                 this.updateStatusView(data);this.appendLegacyLogs(data.logs || []);
                 if(['completed','failed','cancelled','idle'].includes(data.status)){
-                    this.updateDownloadBtnLabel(false,false);return;
+                    this.updateDownloadBtnLabel(false,false);
+                    if (typeof LinkWorkspace !== 'undefined' && LinkWorkspace.active) {
+                        LinkWorkspace.refreshHistory(LinkWorkspace.active);
+                    }
+                    return;
                 }
             } catch(_) {}
             if(this._pollGeneration===generation)this.pollTimer=setTimeout(poll,1200);
