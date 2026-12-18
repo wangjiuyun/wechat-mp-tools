@@ -122,7 +122,7 @@ def list_cleaned_history(
             if not isinstance(item, dict):
                 cleaned = True
                 continue
-            if item.get("type") in ("批量", "合集") and (
+            if item.get("type") in ("批量", "合集", "主页队列") and (
                 item.get("size") in ["0.00 MB", "0.00 B", "0 MB", "0 B", "未知", "", None]
                 or not item.get("path")
                 or not Path(item.get("path", "")).exists()

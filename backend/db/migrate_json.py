@@ -63,9 +63,9 @@ def _parse_datetime(raw: Any) -> datetime:
 
 
 def _is_invalid_shell_record(item: dict, download_root: Path | None) -> bool:
-    """过滤历史遗留的「批量」「合集」空壳目录假记录。"""
+    """过滤历史遗留的「批量」「合集」「主页队列」空壳目录假记录。"""
     item_type = str(item.get("type") or "").strip()
-    if item_type not in ("批量", "合集"):
+    if item_type not in ("批量", "合集", "主页队列"):
         return False
 
     raw_path = str(item.get("path") or "").strip()
@@ -96,9 +96,11 @@ def migrate_from_json(db: Any) -> dict[str, int]:
     now = datetime.now()
 
     # 1. 迁移 app_settings.json
+    custom_download_dir = ""
     if APP_SETTINGS_FILE.exists():
         raw_settings = load_json(APP_SETTINGS_FILE, {})
         if isinstance(raw_settings, dict):
+            custom_download_dir = str(raw_settings.get("download_dir") or "").strip()
             for key, val in raw_settings.items():
                 if not key or str(key).startswith("_"):
                     continue
@@ -111,12 +113,14 @@ def migrate_from_json(db: Any) -> dict[str, int]:
 
     # 2. 迁移 douyin_history.json
     history_file = DATA_DIR / "douyin_history.json"
-    download_root = DATA_DIR / "douyin_downloads"
+    download_root = Path(custom_download_dir) if custom_download_dir else (DATA_DIR / "douyin_downloads")
     if history_file.exists():
         raw_history = load_json(history_file, [])
         records_col = db["download_records"]
+        authors_col = db["authors"]
         if isinstance(raw_history, list) and records_col.count_documents({}) == 0:
             docs = []
+            seen_authors: set[str] = set()
             for item in raw_history:
                 if not isinstance(item, dict):
                     continue
@@ -128,6 +132,35 @@ def migrate_from_json(db: Any) -> dict[str, int]:
                 record_type = _TYPE_ZH_TO_CODE.get(raw_type, "video")
                 file_path = str(item.get("path") or "").strip()
                 source_name = normalize_history_source(str(item.get("source") or ""), file_path)
+                sec_uid = str(item.get("sec_uid") or "").strip()
+                avatar = str(item.get("avatar") or "").strip()
+                if sec_uid and sec_uid not in seen_authors:
+                    seen_authors.add(sec_uid)
+                    authors_col.update_one(
+                        {"sec_uid": sec_uid},
+                        {
+                            "$setOnInsert": {
+                                "sec_uid": sec_uid,
+                                "uid": "",
+                                "unique_id": str(item.get("unique_id") or "").strip(),
+                                "short_id": "",
+                                "nickname": source_name or "未知作者",
+                                "avatar_url": avatar,
+                                "signature": "",
+                                "follower_count": 0,
+                                "following_count": 0,
+                                "total_favorited": 0,
+                                "aweme_count": 0,
+                                "is_favorite": False,
+                                "favorite_at": None,
+                                "note": "",
+                                "created_at": now,
+                                "updated_at": now,
+                                "last_synced_at": now,
+                            }
+                        },
+                        upsert=True,
+                    )
                 aweme_id = str(item.get("aweme_id") or "").strip()
                 if not aweme_id:
                     m = re.search(r"(?:^|[/\\_])(\d{18,20})(?:_|\.)", file_path)
@@ -138,7 +171,7 @@ def migrate_from_json(db: Any) -> dict[str, int]:
                 size_bytes = _parse_size_bytes(item.get("size"), file_path)
                 docs.append({
                     "aweme_id": aweme_id,
-                    "author_sec_uid": str(item.get("sec_uid") or "").strip(),
+                    "author_sec_uid": sec_uid,
                     "author_name": source_name,
                     "mix_id": str(item.get("mix_id") or "").strip(),
                     "mix_name": str(item.get("mix_name") or "").strip(),

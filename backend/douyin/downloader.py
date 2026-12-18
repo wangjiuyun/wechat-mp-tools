@@ -632,7 +632,7 @@ def _run_mix_download_task(mix_id: str, target_dir: Path):
         progress_key = f"mix:{mix_id}"
         _log_resume_status(f"合集 「{mix_name}」", all_items, progress_key)
         _add_log(f"🚀 合集列表获取完成！合集名称: {mix_name}，共 {len(all_items)} 个作品待处理")
-        _reset_task_state(total=len(all_items))
+        _set_task_state(total=len(all_items), downloaded_count=0, failed_count=0, current_index=0)
 
         # 第二步：逐个下载
         downloaded = 0
@@ -763,13 +763,31 @@ def _run_user_download_task(sec_uid: str, types: list, max_pages: int, target_di
         except Exception:
             pass
 
-        # 解析昵称
+        # 解析昵称并同步更新作者档案
         _add_log("正在获取博主资料...")
         nickname = "未知用户"
         try:
             user_res = client.get_user_detail(sec_uid)
             if user_res and user_res.get("user"):
-                nickname = user_res["user"].get("nickname", "未知用户")
+                u = user_res["user"]
+                nickname = u.get("nickname", "未知用户")
+                from backend.api.authors import _extract_author_from_detail
+                from backend.repositories import douyin_repo
+                prof = _extract_author_from_detail(user_res)
+                if sec_uid:
+                    douyin_repo.upsert_author(
+                        sec_uid,
+                        nickname=prof.get("nickname") or nickname,
+                        avatar_url=prof.get("avatar_url") or "",
+                        unique_id=prof.get("unique_id") or "",
+                        short_id=prof.get("short_id") or "",
+                        uid=prof.get("uid") or "",
+                        signature=prof.get("signature") or "",
+                        follower_count=prof.get("follower_count"),
+                        following_count=prof.get("following_count"),
+                        total_favorited=prof.get("total_favorited"),
+                        aweme_count=prof.get("aweme_count"),
+                    )
         except Exception:
             pass
         nickname = clean_filename(nickname)
@@ -1419,15 +1437,29 @@ def _run_live_download_task(room_info: dict, target_dir: Path, quality: str = ""
 
 
 def _run_multi_urls_download_task(urls: list[str], save_root: Path):
-    """后台顺序下载多条抖音作品链接，实时更新 _task_state 进度。"""
+    """后台顺序下载多条抖音作品链接，实时更新 _task_state 进度与任务表。"""
+    from backend.repositories import douyin_repo
+
     client = DouyinClient()
     completed = 0
     failed = 0
+    task_uid = douyin_repo.create_task(
+        task_type="multi_url",
+        target_key=f"multi_url:{len(urls)}",
+        total_count=len(urls),
+    )
     _add_log(f"🚀 开始批量解析下载 {len(urls)} 条抖音链接...")
 
     for idx, raw_url in enumerate(urls, start=1):
         if _task_cancel_event.is_set():
             _set_task_state(status="cancelled")
+            douyin_repo.update_task(
+                task_uid,
+                status="cancelled",
+                success_count=completed,
+                failed_count=failed,
+                finished=True,
+            )
             _add_log("⏹ 批量链接下载已取消")
             return
 
@@ -1442,7 +1474,7 @@ def _run_multi_urls_download_task(urls: list[str], save_root: Path):
             if not media_info.get("urls"):
                 raise ValueError("未获取到无水印下载地址")
             _set_task_state(current_index=idx, current_title=f"[{idx}/{len(urls)}] {media_info.get('title', aweme_id)[:40]}")
-            res = download_media(media_info, save_root)
+            res = download_media(media_info, save_root, task_uid=task_uid)
             completed += 1
             saved_p = res.get("path", "") if isinstance(res, dict) else ""
             _set_task_state(downloaded_count=completed, failed_count=failed, last_saved_path=saved_p)
@@ -1452,7 +1484,16 @@ def _run_multi_urls_download_task(urls: list[str], save_root: Path):
             _set_task_state(downloaded_count=completed, failed_count=failed)
             _add_log(f"❌ [{idx}/{len(urls)}] 下载失败 ({raw_url[:36]}): {exc}")
 
-    _set_task_state(status="completed", downloaded_count=completed, failed_count=failed)
+    final_status = "failed" if (completed == 0 and failed > 0) else ("partial_failed" if failed > 0 else "completed")
+    douyin_repo.update_task(
+        task_uid,
+        status=final_status,
+        success_count=completed,
+        failed_count=failed,
+        error_message="全部链接下载失败" if final_status == "failed" else "",
+        finished=True,
+    )
+    _set_task_state(status="failed" if final_status == "failed" else "completed", downloaded_count=completed, failed_count=failed)
     _add_log(f"🎉 批量下载完成：成功 {completed}，失败 {failed}")
 
 

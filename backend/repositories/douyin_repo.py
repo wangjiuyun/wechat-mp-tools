@@ -456,8 +456,8 @@ def insert_download_record(
     media_info: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """写入真实落盘下载记录，并同步维护 authors / mixes / works 集合。"""
-    # 彻底禁止写入无实体文件的「批量」「合集」空壳目录记录
-    if item_type in ("批量", "合集"):
+    # 彻底禁止写入无实体文件的「批量」「合集」「主页队列」空壳目录记录
+    if item_type in ("批量", "合集", "主页队列"):
         logger.debug("已忽略空壳汇总记录写入: type=%s, title=%s", item_type, title)
         return None
 
@@ -530,9 +530,17 @@ def insert_download_record(
         "status": status or "completed",
         "error_message": error_message or "",
         "downloaded_at": now,
-        "created_at": now,
         "updated_at": now,
     }
+    # 同一路径同类型重复覆盖下载时，更新原记录避免产生指向同一文件的重复幽灵记录
+    if path_str:
+        existing = col.find_one({"file_path": path_str, "record_type": record_type, "status": {"$ne": "deleted"}})
+        if existing is not None:
+            col.update_one({"_id": existing["_id"]}, {"$set": doc})
+            doc["_id"] = existing["_id"]
+            return doc
+
+    doc["created_at"] = now
     res = col.insert_one(doc)
     doc["_id"] = res.inserted_id
     return doc

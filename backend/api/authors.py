@@ -195,6 +195,36 @@ def api_resolve_author():
         old_author_name=author_name,
         aweme_id=aweme_id,
     )
+    # 若运行在本地 JSON 降级模式，同步回填 douyin_history.json
+    if not is_db_enabled():
+        from backend.config import load_json
+        from backend.douyin.state import HISTORY_FILE, _history_lock, _save_douyin_history
+
+        with _history_lock:
+            hist = load_json(HISTORY_FILE, [])
+            changed = 0
+            for item in hist:
+                if not isinstance(item, dict):
+                    continue
+                matched_id = aweme_id and str(item.get("aweme_id") or "") == aweme_id
+                matched_name = (
+                    author_name
+                    and author_name not in ("单条解析", "未知用户", "未知作者")
+                    and str(item.get("source") or "") == author_name
+                    and not item.get("sec_uid")
+                )
+                if matched_id or matched_name:
+                    item["sec_uid"] = sec_uid
+                    if author.get("avatar"):
+                        item["avatar"] = author["avatar"]
+                    if author.get("unique_id"):
+                        item["unique_id"] = author["unique_id"]
+                    if matched_id and author.get("nickname"):
+                        item["source"] = author["nickname"]
+                    changed += 1
+            if changed:
+                _save_douyin_history(hist)
+                backfilled = changed
     logger.info(
         "反查作者成功: sec_uid=%s, nickname=%s, backfilled=%d, favorite=%s",
         sec_uid[:20],
@@ -213,6 +243,10 @@ def api_resolve_author():
 @douyin_authors_bp.route("/tasks", methods=["GET"])
 def api_list_tasks():
     """查询 MongoDB 中记录的下载任务历史。"""
-    limit = min(200, max(1, int(request.args.get("limit", 50))))
+    try:
+        raw_limit = int(request.args.get("limit", 50))
+    except (TypeError, ValueError) as exc:
+        raise AppError("limit 必须为整数", status=400, code="INVALID_LIMIT") from exc
+    limit = min(200, max(1, raw_limit))
     tasks = douyin_repo.list_tasks(limit=limit)
     return ok({"tasks": tasks, "total": len(tasks)})

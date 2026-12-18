@@ -191,8 +191,8 @@ def add_history_item(
     error_message: str = "",
     media_info: dict | None = None,
 ):
-    """保存下载记录到 MongoDB（并兼容 JSON 降级模式），过滤空壳批量/合集目录记录。"""
-    if item_type in ("批量", "合集"):
+    """保存下载记录到 MongoDB（并兼容 JSON 降级模式），过滤空壳批量/合集/主页队列目录记录。"""
+    if item_type in ("批量", "合集", "主页队列"):
         return
 
     path_str = str(file_path)

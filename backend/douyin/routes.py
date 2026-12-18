@@ -80,7 +80,14 @@ def _guard_legacy_download():
     # Hold a reservation until the handler has either completed its synchronous
     # transfer or published its legacy running state. Queue scheduling uses this
     # same lock, eliminating the check/start race.
-    legacy = {"douyin.download_single", "douyin.download_user", "douyin.download_liked", "douyin.download_batch", "douyin.clear_history"}
+    legacy = {
+        "douyin.download_single",
+        "douyin.download_urls",
+        "douyin.download_user",
+        "douyin.download_liked",
+        "douyin.download_batch",
+        "douyin.clear_history",
+    }
     if request.endpoint not in legacy:
         return None
     if request.endpoint == "douyin.download_user":
@@ -214,7 +221,8 @@ def download_single():
 
             global _task_cancel_event
             _task_cancel_event.clear()
-            _set_task_state(status="running")
+            _reset_task_state(total=0, task_type="batch")
+            _set_task_state(status="running", current_title=f"正在获取合集 {mix_id} 作品列表...")
 
             # Asynchronously start background task
             thread = threading.Thread(
@@ -552,6 +560,7 @@ def detect_url():
             item_type = "video"
             nickname = "未知作者"
             cover = ""
+            sec_uid = ""
             try:
                 detail = client.get_video_detail(aweme_id, share_url=final_url)
                 media_info = DouyinClient.parse_media_info(detail)
@@ -559,6 +568,7 @@ def detect_url():
                 item_type = media_info.get("type", "video")
                 nickname = media_info.get("nickname", "未知作者")
                 cover = media_info.get("cover", "")
+                sec_uid = media_info.get("sec_uid", "")
             except Exception:
                 pass
             type_name = "图文" if item_type == "image" else "视频"
@@ -566,6 +576,9 @@ def detect_url():
             return jsonify({
                 "type": "single",
                 "id": aweme_id,
+                "aweme_id": aweme_id,
+                "sec_uid": sec_uid,
+                "author_sec_uid": sec_uid,
                 "title": title,
                 "nickname": nickname,
                 "cover": cover,
@@ -1102,7 +1115,7 @@ def api_download_comments():
         avatar = str(data.get("avatar", "")).strip()
         if not nickname and not source_name:
             try:
-                detail = client.get_aweme_detail(aweme_id)
+                detail = client.get_video_detail(aweme_id)
                 if detail and detail.get("author"):
                     prof = _extract_author_from_detail(detail)
                     nickname = prof.get("nickname") or detail["author"].get("nickname", "")

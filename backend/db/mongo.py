@@ -30,6 +30,8 @@ _client: Any = None
 _db: Any = None
 _initialized = False
 _last_error: str = ""
+_last_connect_attempt: float = 0.0
+_RECONNECT_COOLDOWN_SECONDS = 30.0
 
 
 def _resolve_mongo_config() -> tuple[str, str]:
@@ -40,12 +42,13 @@ def _resolve_mongo_config() -> tuple[str, str]:
 
 def init_db(retries: int = 5, retry_delay: float = 1.5, run_migration: bool = True) -> bool:
     """初始化 MongoDB 连接、建索引并执行旧 JSON 一次性迁移。返回是否成功连接 MongoDB。"""
-    global _client, _db, _initialized, _last_error
+    global _client, _db, _initialized, _last_error, _last_connect_attempt
 
     with _lock:
         if _db is not None and _initialized:
             return True
 
+        _last_connect_attempt = time.monotonic()
         uri, db_name = _resolve_mongo_config()
         if not uri:
             _initialized = True
@@ -108,11 +111,15 @@ def init_db(retries: int = 5, retry_delay: float = 1.5, run_migration: bool = Tr
 
 
 def get_db() -> Any:
-    """获取当前活跃的 MongoDB Database 实例；未启用或连接失败时返回 None。"""
+    """获取当前活跃的 MongoDB Database 实例；配置了 MONGO_URI 但暂未连通时按冷却间隔自动重连。"""
     if _db is not None:
         return _db
-    if not _initialized and os.environ.get("MONGO_URI", "").strip():
+    if not os.environ.get("MONGO_URI", "").strip():
+        return None
+    if not _initialized:
         init_db()
+    elif (time.monotonic() - _last_connect_attempt) >= _RECONNECT_COOLDOWN_SECONDS:
+        init_db(retries=1, retry_delay=0.5, run_migration=True)
     return _db
 
 
@@ -169,7 +176,7 @@ def set_db_for_test(fake_db: Any) -> None:
 
 def close_db() -> None:
     """关闭 MongoDB 连接（优雅退出或测试清理）。"""
-    global _client, _db, _initialized
+    global _client, _db, _initialized, _last_connect_attempt
     with _lock:
         if _client is not None:
             try:
@@ -179,3 +186,4 @@ def close_db() -> None:
         _client = None
         _db = None
         _initialized = False
+        _last_connect_attempt = 0.0
