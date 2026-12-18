@@ -9,6 +9,8 @@ const DyUserPage = {
     isSelectMode: false,
     currentTab: 'post',
     selectedAuthors: new Set(),
+    favoriteAuthors: [],
+    _favoritesSynced: false,
 
     render() {
         return `
@@ -137,12 +139,16 @@ const DyUserPage = {
         if (!this._favListenerAdded) {
             this._favListenerAdded = true;
             window.addEventListener('dy-fav-changed', (e) => {
-                if (this.secUid && (!e.detail || !e.detail.secUid || e.detail.secUid === this.secUid)) {
-                    this.updateFavoriteAuthorButton();
-                }
-                this.renderFavoriteAuthors();
+                this.loadFavoriteAuthors(false).then(() => {
+                    if (this.secUid && (!e.detail || !e.detail.secUid || e.detail.secUid === this.secUid)) {
+                        this.updateFavoriteAuthorButton();
+                    }
+                    this.renderFavoriteAuthors();
+                });
             });
         }
+
+        await this.loadFavoriteAuthors(true);
 
         if (secUid) {
             await this.loadUser(secUid);
@@ -158,7 +164,7 @@ const DyUserPage = {
         const secUid = urlParams.get('sec_uid');
 
         if (!secUid) {
-            this.showFavoritesSelector();
+            this.loadFavoriteAuthors(false).then(() => this.showFavoritesSelector());
             return;
         }
 
@@ -883,12 +889,59 @@ const DyUserPage = {
             .replace(/'/g, '&#39;');
     },
 
-    getFavoriteAuthors() {
+    _readLocalFavorites() {
         try {
-            return JSON.parse(localStorage.getItem('dy_favorite_authors') || '[]');
+            const parsed = JSON.parse(localStorage.getItem('dy_favorite_authors') || '[]');
+            return Array.isArray(parsed) ? parsed : [];
         } catch (e) {
             return [];
         }
+    },
+
+    _writeLocalFavorites(list) {
+        try {
+            localStorage.setItem('dy_favorite_authors', JSON.stringify(list || []));
+        } catch (e) {}
+    },
+
+    async loadFavoriteAuthors(tryMigrateLocal = false) {
+        try {
+            const res = await API.douyin.authors.favorites();
+            const dbEnabled = res && res.db_enabled !== false;
+            let list = Array.isArray(res && res.authors) ? res.authors : [];
+
+            if (dbEnabled && tryMigrateLocal && !this._favoritesSynced) {
+                this._favoritesSynced = true;
+                const localList = this._readLocalFavorites();
+                if (localList.length > 0) {
+                    const existingIds = new Set(list.map(a => a.sec_uid));
+                    const missing = localList.filter(a => a && a.sec_uid && !existingIds.has(a.sec_uid));
+                    if (missing.length > 0) {
+                        const synced = await API.douyin.authors.syncFavorites(missing);
+                        if (synced && Array.isArray(synced.authors)) {
+                            list = synced.authors;
+                        }
+                    }
+                }
+            }
+
+            if (dbEnabled) {
+                this.favoriteAuthors = list;
+                this._writeLocalFavorites(list);
+                return this.favoriteAuthors;
+            }
+        } catch (err) {
+            console.warn('从后端加载收藏作者失败，使用本地缓存:', err);
+        }
+        this.favoriteAuthors = this._readLocalFavorites();
+        return this.favoriteAuthors;
+    },
+
+    getFavoriteAuthors() {
+        if (Array.isArray(this.favoriteAuthors) && this.favoriteAuthors.length > 0) {
+            return this.favoriteAuthors;
+        }
+        return this._readLocalFavorites();
     },
 
     isFavoriteAuthor(secUid) {
@@ -897,31 +950,41 @@ const DyUserPage = {
         return list.some(item => item.sec_uid === secUid);
     },
 
-    toggleFavoriteAuthor() {
+    async toggleFavoriteAuthor() {
         if (!this.user || !this.secUid) return;
-        const list = this.getFavoriteAuthors();
+        const list = this.getFavoriteAuthors().slice();
         const existingIdx = list.findIndex(item => item.sec_uid === this.secUid);
         let isFav = false;
         if (existingIdx >= 0) {
             list.splice(existingIdx, 1);
-            Toast.show('已取消收藏该作者', 'info');
             isFav = false;
+            try {
+                await API.douyin.authors.removeFavorite(this.secUid);
+            } catch (_) {}
+            Toast.show('已取消收藏该作者', 'info');
         } else {
             const avatar = this.user.avatar_thumb?.url_list?.[0] || this.user.avatar_larger?.url_list?.[0] || '';
-            list.unshift({
+            const profile = {
                 sec_uid: this.secUid,
                 nickname: this.user.nickname || '未知作者',
                 avatar: avatar,
                 signature: this.user.signature || '',
                 unique_id: this.user.unique_id || this.user.short_id || '',
+                follower_count: this.user.follower_count || this.user.mplatform_followers_count || 0,
+                following_count: this.user.following_count || 0,
+                total_favorited: this.user.total_favorited || 0,
+                aweme_count: this.user.aweme_count || 0,
                 time: Date.now()
-            });
-            Toast.show('已收藏该作者，可在作者列表中快速访问', 'success');
+            };
+            list.unshift(profile);
             isFav = true;
+            try {
+                await API.douyin.authors.addFavorite(this.secUid, profile);
+            } catch (_) {}
+            Toast.show('已收藏该作者，可在作者列表中快速访问', 'success');
         }
-        try {
-            localStorage.setItem('dy_favorite_authors', JSON.stringify(list));
-        } catch (e) {}
+        this.favoriteAuthors = list;
+        this._writeLocalFavorites(list);
         this.updateFavoriteAuthorButton();
         this.renderFavoriteAuthors();
         window.dispatchEvent(new CustomEvent('dy-fav-changed', { detail: { secUid: this.secUid, isFav } }));
@@ -1017,11 +1080,13 @@ const DyUserPage = {
         if(author)DyQueueUI.open([author],{single:true});
     },
 
-    removeFavoriteAuthor(secUid) {
-        let list = this.getFavoriteAuthors().filter(item => item.sec_uid !== secUid);
+    async removeFavoriteAuthor(secUid) {
+        const list = this.getFavoriteAuthors().filter(item => item.sec_uid !== secUid);
+        this.favoriteAuthors = list;
+        this._writeLocalFavorites(list);
         try {
-            localStorage.setItem('dy_favorite_authors', JSON.stringify(list));
-        } catch (e) {}
+            await API.douyin.authors.removeFavorite(secUid);
+        } catch (_) {}
         this.renderFavoriteAuthors();
         if (this.secUid === secUid) {
             this.updateFavoriteAuthorButton();

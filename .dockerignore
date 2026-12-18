@@ -6,6 +6,7 @@ __pycache__
 venv*
 .venv
 data/
+mongo_data/
 docs/
 tests/
 scripts/*

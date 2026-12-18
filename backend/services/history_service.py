@@ -58,7 +58,13 @@ def normalize_history_source(source: str, file_path: str = "") -> str:
 
 
 def purge_history_by_deleted_path(history_file: Path, history_lock, save_fn, deleted_target: Path) -> int:
-    """删除磁盘文件后，自动移除历史记录中指向该路径或子路径的条目。"""
+    """删除磁盘文件后，自动移除 MongoDB / JSON 历史记录中指向该路径或子路径的条目。"""
+    from backend.db import is_db_enabled
+    from backend.repositories import douyin_repo
+
+    if is_db_enabled():
+        return douyin_repo.purge_records_by_deleted_path(deleted_target)
+
     resolved_target = str(deleted_target.resolve())
     removed_count = 0
     with history_lock:
@@ -80,25 +86,54 @@ def purge_history_by_deleted_path(history_file: Path, history_lock, save_fn, del
     return removed_count
 
 
-def list_cleaned_history(history_file: Path, history_lock, save_fn) -> list[dict]:
-    """读取并自动规范化历史记录，过滤失效的空批量记录。"""
+def list_cleaned_history(
+    history_file: Path,
+    history_lock,
+    save_fn,
+    *,
+    author_sec_uid: str = "",
+    author_name: str = "",
+    mix_id: str = "",
+    record_type: str = "",
+    status: str = "",
+    keyword: str = "",
+) -> list[dict]:
+    """读取并自动规范化历史记录；启用 MongoDB 时直接联表返回作者头像/收藏/合集信息。"""
+    from backend.db import is_db_enabled
+    from backend.repositories import douyin_repo
+
+    if is_db_enabled():
+        records = douyin_repo.list_download_records(
+            author_sec_uid=author_sec_uid,
+            author_name=author_name,
+            mix_id=mix_id,
+            record_type=record_type,
+            status=status,
+            keyword=keyword,
+        )
+        if records is not None:
+            return records
+
     with history_lock:
         history = load_json(history_file, [])
         valid_history = []
         cleaned = False
         for item in history:
-            if item.get("type") == "批量" and (
-                item.get("size") in ["0.00 MB", "0.00 B", "0 MB", "0 B", "未知"]
+            if not isinstance(item, dict):
+                cleaned = True
+                continue
+            if item.get("type") in ("批量", "合集") and (
+                item.get("size") in ["0.00 MB", "0.00 B", "0 MB", "0 B", "未知", "", None]
                 or not item.get("path")
                 or not Path(item.get("path", "")).exists()
+                or Path(item.get("path", "")).name == "douyin_downloads"
             ):
                 cleaned = True
                 continue
-            if isinstance(item, dict):
-                norm_src = normalize_history_source(str(item.get("source") or ""), str(item.get("path") or ""))
-                if item.get("source") != norm_src:
-                    item["source"] = norm_src
-                    cleaned = True
+            norm_src = normalize_history_source(str(item.get("source") or ""), str(item.get("path") or ""))
+            if item.get("source") != norm_src:
+                item["source"] = norm_src
+                cleaned = True
             valid_history.append(item)
         if cleaned:
             save_fn(valid_history)
@@ -112,10 +147,26 @@ def delete_history_entry(
     allowed_roots: list[Path],
     *,
     index: int | None = None,
+    record_id: str = "",
     req_path: str = "",
     delete_file: bool = False,
 ) -> dict:
-    """安全删除单条历史记录（优先按 path 匹配防并发错位），可选同时删除磁盘文件。"""
+    """安全删除单条历史记录（优先 record_id -> path -> index），可选同时删除磁盘文件。"""
+    from backend.db import is_db_enabled
+    from backend.repositories import douyin_repo
+
+    if is_db_enabled():
+        removed = douyin_repo.delete_download_record(
+            record_id=record_id,
+            file_path=req_path,
+            index=index,
+        )
+        if removed is None:
+            raise AppError("记录索引无效或记录已不存在", status=400, code="INVALID_HISTORY_INDEX")
+        deleted_file = _delete_local_file_if_requested(removed, allowed_roots, delete_file)
+        msg = "记录与本地文件已删除" if deleted_file else "记录已删除"
+        return {"message": msg, "item": removed, "deleted_file": deleted_file}
+
     with history_lock:
         history = load_json(history_file, [])
         match_idx = None
@@ -133,20 +184,24 @@ def delete_history_entry(
         removed = history.pop(match_idx)
         save_fn(history)
 
-        deleted_file = False
-        resolved_roots = {r.resolve() for r in allowed_roots}
-        if delete_file and isinstance(removed, dict) and removed.get("path"):
-            target = resolve_safe_path(str(removed["path"]), allowed_roots)
-            if target is not None and target.resolve() not in resolved_roots:
-                try:
-                    if target.is_file():
-                        target.unlink()
-                        deleted_file = True
-                    elif target.is_dir():
-                        shutil.rmtree(target)
-                        deleted_file = True
-                except Exception as exc:
-                    logger.warning("删除磁盘文件失败 %s: %s", target, exc)
-
+        deleted_file = _delete_local_file_if_requested(removed, allowed_roots, delete_file)
         msg = "记录与本地文件已删除" if deleted_file else "记录已删除"
         return {"message": msg, "item": removed, "deleted_file": deleted_file}
+
+
+def _delete_local_file_if_requested(removed: dict, allowed_roots: list[Path], delete_file: bool) -> bool:
+    deleted_file = False
+    resolved_roots = {r.resolve() for r in allowed_roots}
+    if delete_file and isinstance(removed, dict) and removed.get("path"):
+        target = resolve_safe_path(str(removed["path"]), allowed_roots)
+        if target is not None and target.resolve() not in resolved_roots:
+            try:
+                if target.is_file():
+                    target.unlink()
+                    deleted_file = True
+                elif target.is_dir():
+                    shutil.rmtree(target)
+                    deleted_file = True
+            except Exception as exc:
+                logger.warning("删除磁盘文件失败 %s: %s", target, exc)
+    return deleted_file

@@ -173,24 +173,82 @@ def _save_douyin_history(history):
     atomic_json(HISTORY_FILE, history)
 
 
-def add_history_item(title: str, item_type: str, file_path: str, size_bytes: int, source: str = "", aweme_id: str = ""):
-    """保存下载记录到历史记录文件"""
+def add_history_item(
+    title: str,
+    item_type: str,
+    file_path: str,
+    size_bytes: int,
+    source: str = "",
+    aweme_id: str = "",
+    *,
+    sec_uid: str = "",
+    avatar: str = "",
+    unique_id: str = "",
+    mix_id: str = "",
+    mix_name: str = "",
+    task_uid: str = "",
+    status: str = "completed",
+    error_message: str = "",
+    media_info: dict | None = None,
+):
+    """保存下载记录到 MongoDB（并兼容 JSON 降级模式），过滤空壳批量/合集目录记录。"""
+    if item_type in ("批量", "合集"):
+        return
+
     path_str = str(file_path)
     source = _normalize_history_source(source, path_str)
+    info = media_info or {}
+    resolved_sec_uid = (sec_uid or info.get("sec_uid") or "").strip()
+    resolved_avatar = (avatar or info.get("author_avatar") or "").strip()
+    resolved_unique_id = (unique_id or info.get("unique_id") or "").strip()
+    resolved_mix_id = str(mix_id or info.get("mix_id") or "").strip()
+    resolved_mix_name = (mix_name or info.get("mix_name") or "").strip()
+
+    from backend.douyin.locations import history_post_id, remember_location
+    from backend.db import is_db_enabled
+    from backend.repositories import douyin_repo
+
+    record = {
+        "title": title,
+        "type": item_type,
+        "path": path_str,
+        "source": source,
+        "size": f"{size_bytes / (1024 * 1024):.2f} MB" if size_bytes else "未知",
+        "size_bytes": max(0, int(size_bytes or 0)),
+        "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "sec_uid": resolved_sec_uid,
+        "avatar": resolved_avatar,
+        "unique_id": resolved_unique_id,
+        "mix_id": resolved_mix_id,
+        "mix_name": resolved_mix_name,
+        "status": status or "completed",
+    }
+    record["aweme_id"] = aweme_id or str(info.get("aweme_id") or "") or history_post_id(record) or ""
+
+    if is_db_enabled():
+        douyin_repo.insert_download_record(
+            title=title,
+            item_type=item_type,
+            file_path=path_str,
+            size_bytes=size_bytes,
+            source=source,
+            aweme_id=record["aweme_id"],
+            sec_uid=resolved_sec_uid,
+            avatar=resolved_avatar,
+            unique_id=resolved_unique_id,
+            mix_id=resolved_mix_id,
+            mix_name=resolved_mix_name,
+            task_uid=task_uid,
+            status=status,
+            error_message=error_message,
+            media_info=media_info,
+        )
+        with _history_lock:
+            remember_location(HISTORY_FILE.with_name("douyin_download_locations.json"), get_douyin_dir(), record)
+        return
 
     with _history_lock:
         history = load_json(HISTORY_FILE, [])
-        record = {
-            "title": title,
-            "type": item_type,
-            "path": str(file_path),
-            "source": source,
-            "size": f"{size_bytes / (1024 * 1024):.2f} MB" if size_bytes else "未知",
-            "time": time.strftime("%Y-%m-%d %H:%M:%S")
-        }
-        from backend.douyin.locations import history_post_id, remember_location
-        record["aweme_id"] = aweme_id or history_post_id(record) or ""
-        # Keep the durable lookup even after the visible history's 150-item cap.
         remember_location(HISTORY_FILE.with_name("douyin_download_locations.json"), get_douyin_dir(), record)
         history.insert(0, record)
         _save_douyin_history(history[:1000])

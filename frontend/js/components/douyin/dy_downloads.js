@@ -78,6 +78,22 @@ const DyDownloadsPage = {
     },
 
     async init() {
+        if (!this._favListenerAdded) {
+            this._favListenerAdded = true;
+            window.addEventListener('dy-fav-changed', (e) => {
+                const detail = e.detail || {};
+                if (detail.secUid) {
+                    this.history.forEach(item => {
+                        if (item.sec_uid === detail.secUid) {
+                            item.is_favorite = !!detail.isFav;
+                        }
+                    });
+                    if (Router.currentKey === 'dy_downloads') {
+                        this.renderHistory();
+                    }
+                }
+            });
+        }
         await this.loadHistory();
     },
 
@@ -145,15 +161,27 @@ const DyDownloadsPage = {
                     name: source,
                     items: [],
                     lastTime: '',
-                    types: new Set()
+                    types: new Set(),
+                    secUid: '',
+                    avatar: '',
+                    uniqueId: '',
+                    isFavorite: false,
+                    sampleAwemeId: '',
+                    samplePath: '',
                 };
             }
-            groups[source].items.push(item);
-            groups[source].types.add(item.type);
-            // 最后下载时间取第一条（history 是按时间倒序的）
-            if (!groups[source].lastTime) {
-                groups[source].lastTime = item.time;
+            const g = groups[source];
+            g.items.push(item);
+            g.types.add(item.type);
+            if (!g.lastTime) g.lastTime = item.time;
+            if (!g.secUid && item.sec_uid) g.secUid = item.sec_uid;
+            if (!g.avatar && item.avatar) g.avatar = item.avatar;
+            if (!g.uniqueId && item.unique_id) g.uniqueId = item.unique_id;
+            if (item.is_favorite) g.isFavorite = true;
+            if (!g.sampleAwemeId && item.aweme_id && /^\d+$/.test(String(item.aweme_id))) {
+                g.sampleAwemeId = String(item.aweme_id);
             }
+            if (!g.samplePath && item.path) g.samplePath = item.path;
         });
         return groups;
     },
@@ -258,15 +286,42 @@ const DyDownloadsPage = {
             // 获取成功下载的数量
             const successCount = itemCount;
 
+            const avatarHtml = group.avatar
+                ? `<img src="${this.escapeHtml(group.avatar)}" alt="${this.escapeHtml(group.name)}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border-color); flex-shrink: 0; background: var(--bg-secondary);" onerror="this.style.display='none'">`
+                : '';
+
+            let authorActionsHtml = '';
+            if (group.secUid) {
+                const favBtnStyle = group.isFavorite
+                    ? 'padding: 5px 12px; font-size: 0.82rem; white-space: nowrap; color: #f59e0b; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.08);'
+                    : 'padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;';
+                authorActionsHtml = `
+                    <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openAuthorPage(${this.jsArg(group.secUid)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;">
+                        打开主页
+                    </button>
+                    <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.toggleGroupFavorite(${this.jsArg(key)})" style="${favBtnStyle}">
+                        ${group.isFavorite ? '已收藏' : '加入作者主页'}
+                    </button>
+                `;
+            } else if (group.sampleAwemeId || group.samplePath) {
+                authorActionsHtml = `
+                    <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.resolveAndFavoriteGroup(${this.jsArg(key)}, this)" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;" title="反查作者主页 ID 与头像并加入作者主页">
+                        反查并加入主页
+                    </button>
+                `;
+            }
+
             return `
                 <div class="card dy-dl-source-card" style="overflow: hidden; transition: box-shadow 0.2s ease;" 
                      onmouseenter="this.style.boxShadow='0 4px 20px rgba(0,0,0,0.08)'" 
                      onmouseleave="this.style.boxShadow=''">
-                    <div style="display: flex; align-items: center; gap: var(--spacing-md); padding: 0;">
+                    <div style="display: flex; align-items: center; gap: var(--spacing-md); padding: 0; flex-wrap: wrap;">
+                        ${avatarHtml}
                         <!-- 来源信息 -->
-                        <div style="flex: 1; min-width: 0;">
-                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                        <div style="flex: 1; min-width: 160px;">
+                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
                                 <span style="font-weight: 600; font-size: 1rem; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.escapeHtml(group.name)}</span>
+                                ${group.uniqueId ? `<span style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace;">ID: ${this.escapeHtml(group.uniqueId)}</span>` : ''}
                                 <span style="font-size: 0.78rem; color: var(--text-muted);">共 ${itemCount} 项</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 8px;">
@@ -282,7 +337,8 @@ const DyDownloadsPage = {
                         </div>
 
                         <!-- 操作按钮 -->
-                        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0; flex-wrap: wrap;">
+                            ${authorActionsHtml}
                             <button class="btn btn-primary btn-sm" onclick="DyDownloadsPage.downloadSourceZip(${this.jsArg(key)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;" title="打包下载该作者全部作品">
                                 打包
                             </button>
@@ -339,6 +395,7 @@ const DyDownloadsPage = {
                                     <tr style="border-bottom: 1px solid var(--border-color); vertical-align: middle; transition: background 0.2s;" onmouseenter="this.style.background='var(--bg-glass-hover)'" onmouseleave="this.style.background='transparent'">
                                         <td style="padding: 10px var(--spacing-md); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                             <span style="font-weight: 500; color: var(--text-primary); font-size: 0.88rem;" title="${this.escapeHtml(item.title)}">${this.escapeHtml(item.title)}</span>
+                                            ${item.mix_name ? `<span style="margin-left: 6px; font-size: 0.72rem; padding: 1px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.12); color: #10b981;">合集: ${this.escapeHtml(item.mix_name)}</span>` : ''}
                                         </td>
                                         <td style="padding: 10px var(--spacing-md);">
                                             <span style="${typeStyle}">${item.type}</span>
@@ -391,6 +448,70 @@ const DyDownloadsPage = {
     onSearch(value) {
         this.searchKeyword = value;
         this.renderHistory();
+    },
+
+    openAuthorPage(secUid) {
+        if (!secUid) return;
+        Router.navigate('dy_user', { sec_uid: secUid });
+    },
+
+    async toggleGroupFavorite(sourceKey) {
+        const groups = this.groupBySource();
+        const group = groups[sourceKey];
+        if (!group || !group.secUid) return;
+
+        try {
+            const nextFav = !group.isFavorite;
+            if (nextFav) {
+                await API.douyin.authors.addFavorite(group.secUid, {
+                    nickname: group.name,
+                    avatar: group.avatar || '',
+                    unique_id: group.uniqueId || '',
+                });
+                Toast.success(`已将「${group.name}」加入作者主页`);
+            } else {
+                await API.douyin.authors.removeFavorite(group.secUid);
+                Toast.info(`已取消收藏「${group.name}」`);
+            }
+            this.history.forEach(item => {
+                if (item.sec_uid === group.secUid) {
+                    item.is_favorite = nextFav;
+                }
+            });
+            this.renderHistory();
+            window.dispatchEvent(new CustomEvent('dy-fav-changed', { detail: { secUid: group.secUid, isFav: nextFav } }));
+        } catch (_) {}
+    },
+
+    async resolveAndFavoriteGroup(sourceKey, btn) {
+        const groups = this.groupBySource();
+        const group = groups[sourceKey];
+        if (!group) return;
+
+        const origText = btn ? btn.textContent : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = '反查中...';
+        }
+        try {
+            const res = await API.douyin.authors.resolve({
+                aweme_id: group.sampleAwemeId || '',
+                author_name: group.name,
+                path: group.samplePath || '',
+                favorite: true,
+            });
+            const author = res.author || {};
+            Toast.success(res.message || `已反查并加入「${author.nickname || group.name}」`);
+            await this.loadHistory();
+            if (author.sec_uid) {
+                window.dispatchEvent(new CustomEvent('dy-fav-changed', { detail: { secUid: author.sec_uid, isFav: true } }));
+            }
+        } catch (_) {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = origText || '反查并加入主页';
+            }
+        }
     },
 
     /**
@@ -530,7 +651,7 @@ const DyDownloadsPage = {
                             const resp = await fetch(API.url('/api/douyin/history/delete-item'), {
                                 method: 'POST',
                                 headers: {'Content-Type': 'application/json'},
-                                body: JSON.stringify({ index: Number(index), path: item.path || '', delete_file: deleteFile })
+                                body: JSON.stringify({ id: item.id || '', index: Number(index), path: item.path || '', delete_file: deleteFile })
                             });
                             const res = await resp.json();
                             if (!resp.ok || res.error) throw new Error(res.error || '删除失败');

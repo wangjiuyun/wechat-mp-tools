@@ -130,5 +130,13 @@ const API = {
         deleteFile(path) {
             return API.post('/api/douyin/files/delete', { path });
         },
+        authors: {
+            list: (q = '') => API.get('/api/douyin/authors' + (q ? '?q=' + encodeURIComponent(q) : '')),
+            favorites: () => API.get('/api/douyin/authors/favorites', { showError: false }),
+            addFavorite: (secUid, profile = {}) => API.post(`/api/douyin/authors/${encodeURIComponent(secUid)}/favorite`, profile),
+            removeFavorite: (secUid) => API.delete(`/api/douyin/authors/${encodeURIComponent(secUid)}/favorite`),
+            syncFavorites: (authors) => API.post('/api/douyin/authors/favorites/sync', { authors }, { showError: false }),
+            resolve: (payload) => API.post('/api/douyin/authors/resolve', payload),
+        },
     },
 };

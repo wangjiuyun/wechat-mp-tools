@@ -10,6 +10,7 @@ ms-playwright/
 
 # Local WeChat/Douyin data, credentials and logs (CRITICAL FOR SECURITY)
 data/
+mongo_data/
 *.log
 
 # OS generated files

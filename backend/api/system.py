@@ -12,6 +12,7 @@ from flask import Blueprint, jsonify, request
 
 from backend.config import APP_VERSION, get_settings, save_settings
 from backend.core.response import ok
+from backend.db import get_db_status
 from backend.runtime import desktop_available
 
 logger = logging.getLogger("douyin.api.system")
@@ -21,8 +22,9 @@ system_bp = Blueprint("system", __name__)
 @system_bp.route("/healthz", methods=["GET"])
 def healthz():
     """容器与负载均衡健康检查探针。"""
+    db_status = get_db_status()
     return ok(
-        {"status": "ok", "version": APP_VERSION, "mode": "douyin"},
+        {"status": "ok", "version": APP_VERSION, "mode": "douyin", "db": db_status},
         message="healthy",
     )
 
@@ -38,6 +40,7 @@ def api_system_info():
         "headless": not desktop_available(),
         "serve_frontend": serve_frontend,
         "log_level": os.environ.get("LOG_LEVEL", "INFO").upper(),
+        "db": get_db_status(),
     })
 
 

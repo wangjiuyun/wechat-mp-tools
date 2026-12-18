@@ -1,16 +1,45 @@
 services:
+  mongo:
+    image: mongo:7
+    container_name: douyin-mongo
+    restart: unless-stopped
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    ports:
+      # 映射宿主机端口，方便使用 MongoDB Compass / Studio 3T 直连查看集合数据
+      - "${MONGO_PORT:-27017}:27017"
+    environment:
+      - TZ=Asia/Shanghai
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_USER:-douyin}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_PASSWORD:-douyin_mongo_pass}
+      - MONGO_INITDB_DATABASE=${MONGO_DB:-douyin_downloader}
+    volumes:
+      # 独立挂载目录，避免被应用容器 entrypoint 的 /app/data chown 影响权限
+      - ./mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
   douyin-downloader:
     build: .
     container_name: douyin-downloader
     restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
     ports:
       - "8040:5200"
     volumes:
-      # 持久化配置、登录 Cookie、下载历史及下载的视频文件（./data/douyin_downloads）
+      # 持久化配置、登录 Cookie、日志及下载的视频文件（./data/douyin_downloads）
       - ./data:/app/data
     environment:
       - TZ=Asia/Shanghai
       - HOST_DATA_DIR=./data
+      # MongoDB 连接配置（默认连接同 compose 内的 mongo 服务）
+      - MONGO_URI=mongodb://${MONGO_USER:-douyin}:${MONGO_PASSWORD:-douyin_mongo_pass}@mongo:27017/${MONGO_DB:-douyin_downloader}?authSource=admin
+      - MONGO_DB=${MONGO_DB:-douyin_downloader}
       # 日志级别：DEBUG / INFO / WARNING / ERROR（同时写入 ./data/logs/app.log）
       - LOG_LEVEL=INFO
       # 是否由 Flask 内置托管前端静态页面（1=一体化部署，0=纯 API 模式配合独立 Nginx 前端）

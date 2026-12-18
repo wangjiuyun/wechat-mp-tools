@@ -773,9 +773,22 @@ def get_progress():
 
 @douyin_bp.route("/history", methods=["GET"])
 def get_history():
-    """获取抖音下载历史记录（自动规范化来源并清理无效批量记录）"""
+    """获取抖音下载历史记录（支持按作者/合集/类型/关键词筛选，联表返回作者头像与收藏状态）"""
     from backend.services.history_service import list_cleaned_history
-    return jsonify(list_cleaned_history(HISTORY_FILE, _history_lock, _save_douyin_history))
+
+    return jsonify(
+        list_cleaned_history(
+            HISTORY_FILE,
+            _history_lock,
+            _save_douyin_history,
+            author_sec_uid=request.args.get("author_sec_uid", "").strip(),
+            author_name=request.args.get("author_name", "").strip(),
+            mix_id=request.args.get("mix_id", "").strip(),
+            record_type=request.args.get("type", "").strip(),
+            status=request.args.get("status", "").strip(),
+            keyword=request.args.get("q", "").strip(),
+        )
+    )
 
 
 @douyin_bp.route("/download-locations", methods=["POST"])
@@ -827,6 +840,9 @@ def clear_history():
     with _history_lock:
         """清除抖音下载历史记录及下载的文件"""
         import shutil
+        from backend.repositories import douyin_repo
+
+        douyin_repo.clear_all_download_records()
         _save_douyin_history([])
         base_dir = get_douyin_dir()
         if base_dir.exists():
@@ -842,7 +858,7 @@ def clear_history():
 
 @douyin_bp.route("/history/delete-item", methods=["POST"])
 def delete_history_item():
-    """从下载历史中安全删除单条记录（优先按 path 匹配，可选同时删除磁盘文件）"""
+    """从下载历史中安全删除单条记录（优先 record_id -> path -> index，可选同时删除磁盘文件）"""
     from backend.services.history_service import delete_history_entry
 
     data = request.get_json(silent=True) or {}
@@ -855,6 +871,7 @@ def delete_history_item():
         _save_douyin_history,
         roots,
         index=data.get("index"),
+        record_id=str(data.get("id") or "").strip(),
         req_path=str(data.get("path") or "").strip(),
         delete_file=bool(data.get("delete_file", False)),
     )
@@ -915,11 +932,29 @@ def api_user_detail():
     if not sec_uid:
         return jsonify({"error": "sec_uid不能为空"}), 400
     try:
+        from backend.api.authors import _extract_author_from_detail
+        from backend.repositories import douyin_repo
+
         api = DouyinClient()
         res = api.get_user_detail(sec_uid)
         if isinstance(res, dict) and "user" in res:
             self_sec_uid = api.get_self_sec_uid()
             res["user"]["is_self"] = (sec_uid == self_sec_uid)
+            profile = _extract_author_from_detail(res)
+            if profile.get("sec_uid") or sec_uid:
+                douyin_repo.upsert_author(
+                    profile.get("sec_uid") or sec_uid,
+                    nickname=profile.get("nickname") or "",
+                    avatar_url=profile.get("avatar_url") or "",
+                    unique_id=profile.get("unique_id") or "",
+                    short_id=profile.get("short_id") or "",
+                    uid=profile.get("uid") or "",
+                    signature=profile.get("signature") or "",
+                    follower_count=profile.get("follower_count"),
+                    following_count=profile.get("following_count"),
+                    total_favorited=profile.get("total_favorited"),
+                    aweme_count=profile.get("aweme_count"),
+                )
         return jsonify(res)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -1059,16 +1094,25 @@ def api_download_comments():
     save_dir_str = data.get("save_dir", "").strip()
 
     try:
+        from backend.api.authors import _extract_author_from_detail
+        from backend.repositories import douyin_repo
+
         client = DouyinClient()
+        sec_uid = str(data.get("sec_uid", "")).strip()
+        avatar = str(data.get("avatar", "")).strip()
         if not nickname and not source_name:
             try:
                 detail = client.get_aweme_detail(aweme_id)
                 if detail and detail.get("author"):
-                    nickname = detail["author"].get("nickname", "")
+                    prof = _extract_author_from_detail(detail)
+                    nickname = prof.get("nickname") or detail["author"].get("nickname", "")
+                    sec_uid = sec_uid or prof.get("sec_uid", "")
+                    avatar = avatar or prof.get("avatar_url", "")
             except Exception:
                 pass
 
         comments = client.get_all_comments(aweme_id, max_comments=max_comments, include_replies=include_replies)
+        douyin_repo.upsert_comments(aweme_id, comments)
 
         # 确定保存目录：与视频保存在同一作者目录下
         base_dir = get_douyin_dir()
@@ -1112,7 +1156,16 @@ def api_download_comments():
 
         _add_log(f"✅ 评论抓取完成！共抓取 {len(comments)} 条评论，已保存至: {file_path.name}")
         record_source = source_name or nickname or (target_dir.name if target_dir != base_dir else "单条解析")
-        add_history_item(f"{title} (评论)", "评论", file_path, file_path.stat().st_size, source=record_source)
+        add_history_item(
+            f"{title} (评论)",
+            "评论",
+            file_path,
+            file_path.stat().st_size,
+            source=record_source,
+            aweme_id=aweme_id,
+            sec_uid=sec_uid,
+            avatar=avatar,
+        )
 
         return jsonify({
             "message": "评论导出成功",

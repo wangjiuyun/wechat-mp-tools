@@ -48,12 +48,14 @@ from backend.api import register_blueprints
 from backend.config import APP_VERSION, DATA_DIR, ensure_dirs, init_admin_auth
 from backend.core.logging_config import register_request_logging, setup_logging
 from backend.core.response import fail, register_error_handlers
+from backend.db import init_db
 
 
 def create_app() -> Flask:
-    """Flask 应用工厂：统一初始化目录、日志、CORS、认证、异常与蓝图。"""
+    """Flask 应用工厂：统一初始化目录、日志、数据库、CORS、认证、异常与蓝图。"""
     ensure_dirs()
     logger = setup_logging(DATA_DIR / "logs")
+    init_db()
 
     serve_frontend = os.environ.get("SERVE_FRONTEND", "1").strip().lower() not in ("0", "false", "no")
     static_folder = str(resource_dir() / "frontend") if serve_frontend else None

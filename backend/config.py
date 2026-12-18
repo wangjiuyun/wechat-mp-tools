@@ -81,11 +81,18 @@ def save_json(filepath: Path, data):
 
 
 def get_settings() -> dict:
-    """获取应用设置"""
-    settings = load_json(APP_SETTINGS_FILE, DEFAULT_SETTINGS.copy())
-    for key, val in DEFAULT_SETTINGS.items():
-        if key not in settings:
-            settings[key] = val
+    """获取应用设置（优先从 MongoDB sys_settings 读取，未连接数据库时回退 JSON）。"""
+    from backend.repositories.settings_repo import load_settings_from_db
+
+    db_settings = load_settings_from_db()
+    if db_settings is not None:
+        settings = DEFAULT_SETTINGS.copy()
+        settings.update(db_settings)
+    else:
+        settings = load_json(APP_SETTINGS_FILE, DEFAULT_SETTINGS.copy())
+        for key, val in DEFAULT_SETTINGS.items():
+            if key not in settings:
+                settings[key] = val
 
     if not settings.get("admin_password") and os.environ.get("ADMIN_PASSWORD"):
         settings["admin_password"] = os.environ.get("ADMIN_PASSWORD", "").strip()
@@ -109,8 +116,14 @@ def get_settings() -> dict:
 
 
 def save_settings(settings: dict):
-    """保存应用设置"""
-    save_json(APP_SETTINGS_FILE, settings)
+    """保存应用设置（写入 MongoDB，同时保留本地 JSON 兜底副本）。"""
+    from backend.repositories.settings_repo import save_settings_to_db
+
+    save_settings_to_db(settings)
+    try:
+        save_json(APP_SETTINGS_FILE, settings)
+    except Exception:
+        pass
 
 
 # ── 代理兼容接口（已精简移除代理池，保留空实现以兼容抖音模块调用） ──

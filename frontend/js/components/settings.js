@@ -88,7 +88,8 @@ const SettingsPage = {
             const resp = await fetch(target);
             const data = await resp.json();
             if (!resp.ok || data.ok === false) throw new Error(data.error || `HTTP ${resp.status}`);
-            const msg = `连接成功：${data.name || 'douyin-downloader'} v${data.version || '-'}（日志级别: ${data.log_level || 'INFO'}）`;
+            const dbInfo = data.db ? ` · 存储: ${data.db.type}${data.db.database ? '/' + data.db.database : ''}` : '';
+            const msg = `连接成功：${data.name || 'douyin-downloader'} v${data.version || '-'}（日志级别: ${data.log_level || 'INFO'}${dbInfo}）`;
             if (hint) hint.textContent = msg;
             Toast.success(msg);
         } catch (err) {

@@ -3,3 +3,4 @@ flask-cors>=4.0
 requests>=2.31
 playwright>=1.40
 pysocks>=1.7
+pymongo>=4.8

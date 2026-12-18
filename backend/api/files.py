@@ -113,14 +113,13 @@ def api_serve_file():
 @douyin_files_bp.route("/download-source-zip", methods=["GET"])
 def api_download_source_zip():
     """将指定来源/作者名下的全部已下载文件高速打包为 ZIP 下载。"""
-    from backend.douyin.state import HISTORY_FILE, _history_lock, get_douyin_dir
+    from backend.douyin.state import HISTORY_FILE, _history_lock, _save_douyin_history, get_douyin_dir
 
     source = request.args.get("source", "").strip()
     if not source:
         raise AppError("source 参数不能为空", status=400, code="MISSING_SOURCE")
 
-    with _history_lock:
-        history = load_json(HISTORY_FILE, [])
+    history = history_service.list_cleaned_history(HISTORY_FILE, _history_lock, _save_douyin_history)
 
     roots = _allowed_roots()
     matched_targets: list[Path] = []

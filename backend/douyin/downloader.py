@@ -133,12 +133,12 @@ def download_file(url: str, save_path: Path) -> int:
 
 
 def download_media(media_info: dict, target_dir: Path, custom_dir: Path = None,
-                   skip_existing: bool = False, progress_key: str = "") -> dict:
+                   skip_existing: bool = False, progress_key: str = "", task_uid: str = "") -> dict:
     with media_item_lock(target_dir, "douyin", media_info["aweme_id"]):
-        return _download_media_locked(media_info, target_dir, custom_dir, skip_existing, progress_key)
+        return _download_media_locked(media_info, target_dir, custom_dir, skip_existing, progress_key, task_uid=task_uid)
 
 
-def _download_media_locked(media_info, target_dir, custom_dir=None, skip_existing=False, progress_key=""):
+def _download_media_locked(media_info, target_dir, custom_dir=None, skip_existing=False, progress_key="", task_uid=""):
     """根据解析的媒体信息执行下载
 
     skip_existing=True 时启用断点续传：目标文件/图集已完整存在于磁盘则跳过下载
@@ -193,7 +193,16 @@ def _download_media_locked(media_info, target_dir, custom_dir=None, skip_existin
         _add_log(f"🎬 正在下载{type_label}: {save_file.name}")
         total_bytes = download_file(urls[0], save_file)
         _add_log(f"✅ {type_label}下载完成! 大小: {total_bytes / (1024 * 1024):.2f} MB")
-        add_history_item(title, history_type, save_file, total_bytes, source=nickname, aweme_id=aweme_id)
+        add_history_item(
+            title,
+            history_type,
+            save_file,
+            total_bytes,
+            source=nickname,
+            aweme_id=aweme_id,
+            task_uid=task_uid,
+            media_info=media_info,
+        )
         _progress_mark(progress_key, aweme_id)
     else:
         folder_path = destination
@@ -254,7 +263,16 @@ def _download_media_locked(media_info, target_dir, custom_dir=None, skip_existin
                 except Exception as me:
                     _add_log(f"⚠️ 背景音乐下载失败: {me}")
 
-        add_history_item(title, "图文", folder_path, total_bytes, source=nickname, aweme_id=aweme_id)
+        add_history_item(
+            title,
+            "图文",
+            folder_path,
+            total_bytes,
+            source=nickname,
+            aweme_id=aweme_id,
+            task_uid=task_uid,
+            media_info=media_info,
+        )
         _progress_mark(progress_key, aweme_id)
 
     finish_media(target_dir, "douyin", aweme_id, destination)
@@ -265,6 +283,7 @@ def _download_media_locked(media_info, target_dir, custom_dir=None, skip_existin
         "id": aweme_id,
         "title": title,
         "type": "replay" if is_replay else item_type,
+        "path": str(destination),
         "size_bytes": total_bytes,
         "location": _download_locations([aweme_id])[0].get(aweme_id),
     }
@@ -277,6 +296,14 @@ def download_live_stream(room_info: dict, target_dir: Path, custom_dir: Path = N
     room_id = str(room.get("idStr") or room.get("id_str") or room.get("room_id") or room.get("id") or "live")
     title = clean_filename(room.get("title") or f"直播_{room_id}")
     author = clean_filename(user.get("nickname") or "未知主播")
+    author_sec_uid = str(user.get("sec_uid") or user.get("secUid") or "").strip() if isinstance(user, dict) else ""
+    author_avatar = ""
+    if isinstance(user, dict):
+        av = user.get("avatar_thumb") or user.get("avatarThumb") or user.get("avatar_larger") or {}
+        if isinstance(av, dict):
+            av_urls = av.get("url_list") or av.get("urlList") or []
+            if av_urls:
+                author_avatar = str(av_urls[0])
 
     # 提取多清晰度流地址
     stream_url = ""
@@ -372,14 +399,14 @@ def download_live_stream(room_info: dict, target_dir: Path, custom_dir: Path = N
             total_bytes = save_file.stat().st_size if save_file.exists() else total_bytes
             _set_task_state(duration_seconds=int(time.time() - start_time), recorded_size=total_bytes, last_saved_path=str(save_file))
             _add_log(f"✅ 直播录制完成! 大小: {total_bytes / (1024 * 1024):.2f} MB")
-            add_history_item(title, "直播", save_file, total_bytes, source=author)
+            add_history_item(title, "直播", save_file, total_bytes, source=author, sec_uid=author_sec_uid, avatar=author_avatar)
         else:
             raise Exception(f"直播流 HTTP 错误 {r.status_code}")
     except Exception as e:
         if total_bytes > 0:
             _set_task_state(recorded_size=total_bytes, last_saved_path=str(save_file))
             _add_log(f"⚠️ 直播流断开，已保存录制内容: {total_bytes / (1024 * 1024):.2f} MB")
-            add_history_item(title, "直播", save_file, total_bytes, source=author)
+            add_history_item(title, "直播", save_file, total_bytes, source=author, sec_uid=author_sec_uid, avatar=author_avatar)
         else:
             raise e
 
@@ -529,8 +556,7 @@ def _run_profile_download_task(sec_uid: str, max_pages: int, target_dir: Path):
                 time.sleep(delay)
 
         _add_log(f"🎉 批量下载任务结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-        add_history_item(f"{nickname}的作品", "批量", profile_dir, downloaded)
-        _set_task_state(status="completed")
+        _set_task_state(status="failed" if (downloaded == 0 and failed > 0) else "completed")
 
     except Exception as outer_err:
         _add_log(f"💥 批量下载任务发生错误: {str(outer_err)}")
@@ -600,6 +626,8 @@ def _run_mix_download_task(mix_id: str, target_dir: Path):
             _add_log("❌ 未能获取到任何合集作品数据，请确认合集 ID 正确")
             return
 
+        from backend.repositories import douyin_repo
+
         mix_name = clean_filename(mix_name or f"合集_{mix_id}")
         progress_key = f"mix:{mix_id}"
         _log_resume_status(f"合集 「{mix_name}」", all_items, progress_key)
@@ -611,12 +639,37 @@ def _run_mix_download_task(mix_id: str, target_dir: Path):
         skipped = 0
         failed = 0
 
-        # 获取作者昵称
-        first_author = all_items[0].get("author", {})
+        # 获取作者昵称与身份信息，入库 authors & mixes
+        first_author = all_items[0].get("author", {}) if isinstance(all_items[0], dict) else {}
         nickname = "未知用户"
+        author_sec_uid = ""
+        author_avatar = ""
         if isinstance(first_author, dict):
             nickname = first_author.get("nickname", "未知用户")
+            author_sec_uid = str(first_author.get("sec_uid") or first_author.get("secUid") or "").strip()
+            av = first_author.get("avatar_thumb") or first_author.get("avatar_larger") or {}
+            if isinstance(av, dict):
+                av_urls = av.get("url_list") or av.get("urlList") or []
+                if av_urls:
+                    author_avatar = str(av_urls[0])
         nickname = clean_filename(nickname)
+
+        if author_sec_uid:
+            douyin_repo.upsert_author(author_sec_uid, nickname=nickname, avatar_url=author_avatar)
+        douyin_repo.upsert_mix(
+            mix_id,
+            mix_name=mix_name,
+            author_sec_uid=author_sec_uid,
+            author_name=nickname,
+            total_count=len(all_items),
+        )
+        task_uid = douyin_repo.create_task(
+            task_type="mix",
+            target_key=progress_key,
+            author_sec_uid=author_sec_uid,
+            mix_id=mix_id,
+            total_count=len(all_items),
+        )
 
         mix_dir = media_directory(target_dir, nickname, grouped_directory=target_dir / nickname / f"合集_{mix_name}")
         mix_dir.mkdir(parents=True, exist_ok=True)
@@ -625,6 +678,14 @@ def _run_mix_download_task(mix_id: str, target_dir: Path):
             # 检查是否取消
             if _task_cancel_event.is_set():
                 _add_log("⚠️ 用户取消了任务")
+                douyin_repo.update_task(
+                    task_uid,
+                    status="cancelled",
+                    success_count=downloaded - skipped,
+                    skipped_count=skipped,
+                    failed_count=failed,
+                    finished=True,
+                )
                 _set_task_state(status="cancelled")
                 return
 
@@ -632,19 +693,35 @@ def _run_mix_download_task(mix_id: str, target_dir: Path):
 
             try:
                 media_info = DouyinClient.parse_media_info(item)
+                media_info["mix_id"] = str(mix_id)
+                media_info["mix_name"] = mix_name
+                if not media_info.get("sec_uid") and author_sec_uid:
+                    media_info["sec_uid"] = author_sec_uid
+                if not media_info.get("author_avatar") and author_avatar:
+                    media_info["author_avatar"] = author_avatar
                 if not media_info["urls"]:
-                    _add_log(f"⚠️ 第 {idx} 项无可用资源链接，跳过")
+                    _add_log(f"⚠️ 第 {idx} 项 ({media_info.get('title', '')[:24]}) 无可用资源链接，跳过")
                     failed += 1
                     _set_task_state(failed_count=failed)
                     continue
 
                 _add_log(f"[{idx}/{len(all_items)}] 正在下载: {media_info['title'][:30]}...")
-                result = download_media(media_info, target_dir, custom_dir=mix_dir,
-                                        skip_existing=True, progress_key=progress_key)
+                result = download_media(
+                    media_info,
+                    target_dir,
+                    custom_dir=mix_dir,
+                    skip_existing=True,
+                    progress_key=progress_key,
+                    task_uid=task_uid,
+                )
                 if result.get("skipped"):
                     skipped += 1
                 downloaded += 1
-                _set_task_state(downloaded_count=downloaded, current_title=result["title"])
+                _set_task_state(
+                    downloaded_count=downloaded,
+                    current_title=result["title"],
+                    last_saved_path=result.get("path") or str(mix_dir),
+                )
             except Exception as e:
                 failed += 1
                 _set_task_state(failed_count=failed)
@@ -655,9 +732,18 @@ def _run_mix_download_task(mix_id: str, target_dir: Path):
                 delay = random.uniform(1.0, 3.0)
                 time.sleep(delay)
 
+        final_status = "failed" if (downloaded == 0 and failed > 0) else ("partial_failed" if failed > 0 else "completed")
         _add_log(f"🎉 批量下载合集任务结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-        add_history_item(mix_name, "合集", mix_dir, 0)
-        _set_task_state(status="completed")
+        douyin_repo.update_task(
+            task_uid,
+            status=final_status,
+            success_count=downloaded - skipped,
+            skipped_count=skipped,
+            failed_count=failed,
+            error_message="合集内全部作品下载失败" if final_status == "failed" else "",
+            finished=True,
+        )
+        _set_task_state(status="failed" if final_status == "failed" else "completed")
 
     except Exception as outer_err:
         _add_log(f"💥 批量下载合集任务发生错误: {str(outer_err)}")
@@ -757,7 +843,6 @@ def _run_user_download_task(sec_uid: str, types: list, max_pages: int, target_di
                         return
                     time.sleep(random.uniform(0.3, 0.8))
                 _add_log(f"🎉 博主作品下载结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-                add_history_item(f"{nickname}的作品", "批量", media_directory(target_dir, nickname), downloaded)
             else:
                 _add_log("该博主作品列表为空或获取失败。")
 
@@ -829,7 +914,6 @@ def _run_user_download_task(sec_uid: str, types: list, max_pages: int, target_di
                         _add_log(f"❌ 第 {idx} 项喜欢下载失败: {e}")
                     time.sleep(random.uniform(0.5, 1.5))
                 _add_log(f"🎉 博主喜欢下载结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-                add_history_item(f"{nickname}的喜欢", "批量", like_dir, downloaded)
                 _set_task_state(last_saved_path=str(like_dir))
             else:
                 _add_log("该博主未公开喜欢列表，或喜欢列表为空。")
@@ -880,6 +964,15 @@ def _run_user_download_task(sec_uid: str, types: list, max_pages: int, target_di
                             break
 
                     if mix_items:
+                        from backend.repositories import douyin_repo
+
+                        douyin_repo.upsert_mix(
+                            str(mix_id),
+                            mix_name=mix_name,
+                            author_sec_uid=sec_uid,
+                            author_name=nickname,
+                            total_count=len(mix_items),
+                        )
                         mix_key = f"mix:{mix_id}"
                         _log_resume_status(f"合集 「{mix_name}」", mix_items, mix_key)
                         _reset_task_state(total=len(mix_items))
@@ -896,20 +989,21 @@ def _run_user_download_task(sec_uid: str, types: list, max_pages: int, target_di
                             _set_task_state(current_index=idx)
                             try:
                                 media_info = DouyinClient.parse_media_info(item)
+                                media_info["mix_id"] = str(mix_id)
+                                media_info["mix_name"] = mix_name
                                 _add_log(f"[{idx}/{len(mix_items)}] 正在下载合集视频: {media_info['title'][:30]}")
                                 result = download_media(media_info, target_dir, custom_dir=mix_dir,
                                                         skip_existing=True, progress_key=mix_key)
                                 if result.get("skipped"):
                                     skipped += 1
                                 downloaded += 1
-                                _set_task_state(downloaded_count=downloaded, current_title=result["title"], last_saved_path=str(mix_dir))
+                                _set_task_state(downloaded_count=downloaded, current_title=result["title"], last_saved_path=result.get("path") or str(mix_dir))
                             except Exception as e:
                                 failed += 1
                                 _set_task_state(failed_count=failed)
                                 _add_log(f"❌ 下载失败: {e}")
                             time.sleep(random.uniform(0.5, 1.5))
                         _add_log(f"🎉 合集 「{mix_name}」 下载结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-                        add_history_item(mix_name, "合集", mix_dir, downloaded)
             else:
                 _add_log("该博主未创建任何合集。")
 
@@ -973,7 +1067,6 @@ def _run_user_download_task(sec_uid: str, types: list, max_pages: int, target_di
                         _add_log(f"❌ 第 {idx} 项日常下载失败: {e}")
                     time.sleep(random.uniform(0.5, 1.5))
                 _add_log(f"🎉 博主日常下载结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-                add_history_item(f"{nickname}的日常", "批量", media_directory(target_dir, nickname, grouped_directory=target_dir / f"{nickname}的日常"), downloaded)
             else:
                 _add_log("该博主日常列表为空或获取失败。")
 
@@ -1042,7 +1135,6 @@ def _run_user_download_task(sec_uid: str, types: list, max_pages: int, target_di
                         _add_log(f"❌ 第 {idx} 项收藏下载失败: {e}")
                     time.sleep(random.uniform(0.5, 1.5))
                 _add_log(f"🎉 个人收藏下载结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-                add_history_item(f"{nickname}的收藏", "批量", collect_dir, downloaded)
                 _set_task_state(last_saved_path=str(collect_dir))
             else:
                 _add_log("您的收藏列表为空。")
@@ -1110,7 +1202,6 @@ def _run_user_download_task(sec_uid: str, types: list, max_pages: int, target_di
                         _add_log(f"❌ 第 {idx} 项直播回放下载失败: {e}")
                     time.sleep(random.uniform(0.5, 1.5))
                 _add_log(f"🎉 博主直播回放下载结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-                add_history_item(f"{nickname}的直播回放", "批量", replay_dir, downloaded)
                 _set_task_state(last_saved_path=str(replay_dir))
             else:
                 _add_log("该博主暂无公开直播回放记录。")
@@ -1251,8 +1342,7 @@ def _run_liked_download_task(sec_uid: str, max_pages: int, target_dir: Path):
                 time.sleep(delay)
 
         _add_log(f"🎉 批量下载点赞任务结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-        add_history_item(f"{nickname}的喜欢", "批量", liked_dir, downloaded)
-        _set_task_state(status="completed")
+        _set_task_state(status="failed" if (downloaded == 0 and failed > 0) else "completed")
 
     except Exception as outer_err:
         _add_log(f"💥 批量下载点赞任务发生错误: {str(outer_err)}")
@@ -1307,9 +1397,7 @@ def _run_batch_items_download_task(items: list, target_dir: Path, source_name: s
             time.sleep(delay)
 
     _add_log(f"🎉 批量下载任务结束! 成功: {downloaded - skipped}，跳过已下载: {skipped}，失败: {failed}")
-    if source_name and len(items) > 1 and downloaded > 0:
-        add_history_item(f"{source_name} (批量下载)", "批量", media_directory(target_dir, source_name, grouped_directory=target_dir / source_name), 0)
-    _set_task_state(status="completed")
+    _set_task_state(status="failed" if (downloaded == 0 and failed > 0) else "completed")
 
 
 @snapshot_media_layout

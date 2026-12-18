@@ -450,8 +450,6 @@ class ProfileRunner:
                         raise Interrupted("paused", pause_tip)
                 ctx.update(completed=complete, downloaded=downloaded, skipped=skipped, failed=failures)
                 ctx.wait(.25 if self.rate_seconds else 0)
-            if self.history and complete:
-                self.history(manifest["profile"]["nickname"] + "的主页作品", "主页队列", directory, 0)
         finally:
             if client is not None and hasattr(client, "session"):
                 client.session.close()
@@ -676,6 +674,30 @@ class ProfileRunner:
         # Text-only selection must not leave an empty reserved video behind.
         if not resources and destination.is_file() and destination.stat().st_size == 0:
             destination.unlink()
+        if changed and resources and self.history:
+            total_size = 0
+            try:
+                if destination.is_file():
+                    total_size = destination.stat().st_size
+                elif destination.is_dir():
+                    total_size = sum(p.stat().st_size for p in destination.rglob("*") if p.is_file())
+            except OSError:
+                pass
+            item_title = (entry.get("media") or {}).get("title") or entry.get("description") or entry["id"]
+            item_type = "图文" if album else "视频"
+            try:
+                self.history(
+                    str(item_title)[:200],
+                    item_type,
+                    destination,
+                    total_size,
+                    source=author_name,
+                    aweme_id=entry["id"],
+                    sec_uid=ctx.job.get("sec_uid", ""),
+                    media_info=entry.get("media") if isinstance(entry.get("media"), dict) else None,
+                )
+            except TypeError:
+                self.history(str(item_title)[:200], item_type, destination, total_size)
         return changed
 
 

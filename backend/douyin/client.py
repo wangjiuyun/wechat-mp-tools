@@ -1617,11 +1617,42 @@ class DouyinClient:
 
         author = detail.get("author") or detail.get("authorInfo") or {}
         author_nickname = ""
+        sec_uid = ""
+        author_avatar = ""
+        unique_id = ""
+        short_id = ""
+        author_uid = ""
+        author_signature = ""
         if isinstance(author, dict):
             author_nickname = author.get("nickname", "")
+            sec_uid = str(author.get("sec_uid") or author.get("secUid") or "").strip()
+            unique_id = str(author.get("unique_id") or author.get("uniqueId") or "").strip()
+            short_id = str(author.get("short_id") or author.get("shortId") or "").strip()
+            author_uid = str(author.get("uid") or "").strip()
+            author_signature = str(author.get("signature") or "").strip()
+            for av_key in ("avatar_thumb", "avatar_larger", "avatar_medium", "avatarThumb", "avatarLarger"):
+                av = author.get(av_key)
+                if isinstance(av, dict):
+                    av_urls = av.get("url_list") or av.get("urlList") or []
+                    if av_urls:
+                        author_avatar = str(av_urls[0])
+                        break
+                elif isinstance(av, str) and av.startswith("http"):
+                    author_avatar = av
+                    break
         nickname = clean_filename(author_nickname.strip()) if author_nickname else ""
         if not nickname or nickname == "untitled":
             nickname = "未知用户"
+
+        mix_info = detail.get("mix_info") or detail.get("mixInfo") or {}
+        mix_id = str(mix_info.get("mix_id") or mix_info.get("mixId") or "").strip() if isinstance(mix_info, dict) else ""
+        mix_name = str(mix_info.get("mix_name") or mix_info.get("mixName") or "").strip() if isinstance(mix_info, dict) else ""
+
+        stats = detail.get("statistics") or detail.get("stats") or {}
+        digg_count = int(stats.get("digg_count") or stats.get("diggCount") or 0) if isinstance(stats, dict) else 0
+        comment_count = int(stats.get("comment_count") or stats.get("commentCount") or 0) if isinstance(stats, dict) else 0
+        share_count = int(stats.get("share_count") or stats.get("shareCount") or 0) if isinstance(stats, dict) else 0
+        duration_ms = int((detail.get("video") or {}).get("duration") or detail.get("duration") or 0) if isinstance(detail.get("video"), dict) else int(detail.get("duration") or 0)
 
         # 判断类型：images 存在且非空 → 图文；否则 → 视频
         images = detail.get("images") or detail.get("imagesList") or detail.get("imgList")
@@ -1717,6 +1748,18 @@ class DouyinClient:
                 "live_photo_urls": live_photo_urls,
                 "aweme_id": aweme_id,
                 "nickname": nickname,
+                "sec_uid": sec_uid,
+                "author_avatar": author_avatar,
+                "unique_id": unique_id,
+                "short_id": short_id,
+                "author_uid": author_uid,
+                "author_signature": author_signature,
+                "mix_id": mix_id,
+                "mix_name": mix_name,
+                "duration_ms": duration_ms,
+                "digg_count": digg_count,
+                "comment_count": comment_count,
+                "share_count": share_count,
                 "published": detail.get("create_time", detail.get("createTime")),
                 "description": desc,
                 "music_url": music_url,
@@ -1800,6 +1843,18 @@ class DouyinClient:
                 "urls": [chosen_url] if chosen_url else [],
                 "aweme_id": aweme_id,
                 "nickname": nickname,
+                "sec_uid": sec_uid,
+                "author_avatar": author_avatar,
+                "unique_id": unique_id,
+                "short_id": short_id,
+                "author_uid": author_uid,
+                "author_signature": author_signature,
+                "mix_id": mix_id,
+                "mix_name": mix_name,
+                "duration_ms": duration_ms,
+                "digg_count": digg_count,
+                "comment_count": comment_count,
+                "share_count": share_count,
                 "published": detail.get("create_time", detail.get("createTime")),
                 "description": desc,
             }
