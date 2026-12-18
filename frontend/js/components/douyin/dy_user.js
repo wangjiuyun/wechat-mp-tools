@@ -13,8 +13,8 @@ const DyUserPage = {
     render() {
         return `
             <div class="page-header">
-                <h2 class="page-title">用户主页</h2>
-                <p class="page-description">查看用户信息和作品列表</p>
+                <h2 class="page-title">作者主页</h2>
+                <p class="page-description">粘贴博主链接浏览作品、收藏或批量下载</p>
             </div>
 
             <div id="dy-user-container">
@@ -23,19 +23,32 @@ const DyUserPage = {
                     <p style="margin-top: var(--spacing-md); color: var(--text-muted);">加载中...</p>
                 </div>
 
-                <!-- 创作者选择列表区域（参考微信视频号作者主页收藏设计，精简小巧） -->
+                <!-- 创作者选择列表区域（支持直接粘贴主页链接打开 + 收藏作者管理） -->
                 <div id="dy-user-selector-section" style="display: none;">
+                    <div class="card animate-fade-in" style="margin-bottom: var(--spacing-lg);">
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <input
+                                type="text"
+                                id="dy-user-quick-input"
+                                class="form-input"
+                                style="flex: 1; min-width: 240px;"
+                                placeholder="粘贴博主主页链接、分享口令或 sec_uid..."
+                                onkeydown="if(event.key==='Enter') DyUserPage.openByInput()"
+                            />
+                            <button class="btn btn-primary" id="dy-user-quick-open-btn" onclick="DyUserPage.openByInput()">
+                                打开主页
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="card animate-fade-in" style="margin-bottom: var(--spacing-lg);">
                         <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: var(--spacing-md); margin-bottom: var(--spacing-md);">
                             <div style="display: flex; align-items: center; gap: 10px;">
-                                <h3 class="card-title" style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1.05rem; color: var(--text-primary);">
-                                    👥 已收藏作者
+                                <h3 class="card-title" style="margin: 0; font-size: 1rem; color: var(--text-primary);">
+                                    已收藏作者
                                 </h3>
-                                <span id="dy-user-fav-count" class="badge" style="background: rgba(254, 44, 85, 0.1); color: var(--primary); border: 1px solid rgba(254, 44, 85, 0.2); font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: 500;">已收藏 0 位</span>
+                                <span id="dy-user-fav-count" class="badge" style="background: rgba(254, 44, 85, 0.1); color: var(--primary); border: 1px solid rgba(254, 44, 85, 0.2); font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: 500;">0 位</span>
                             </div>
-                            <button class="btn btn-secondary btn-sm" onclick="Router.navigate('dy_parse')" style="font-size: 0.85rem; padding: 6px 12px; font-weight: 500; display: flex; align-items: center; gap: 6px;">
-                                🔗 去解析主页链接
-                            </button>
                         </div>
 
                         <div class="dyq-toolbar dyq-between" id="dy-user-bulk-toolbar" style="display:none">
@@ -49,17 +62,8 @@ const DyUserPage = {
 
                         <!-- 暂无收藏空状态 -->
                         <div id="dy-user-favorites-empty" class="empty-state" style="display: none; padding: 48px 24px; text-align: center;">
-                            <div class="empty-state-icon" style="color: var(--text-muted); margin-bottom: 16px;">
-                                <svg viewBox="0 0 24 24" fill="none" width="52" height="52" stroke="currentColor" stroke-width="1.5">
-                                    <path d="M17 21V19C17 16.79 15.21 15 13 15H5C2.79 15 1 16.79 1 19V21"/>
-                                    <circle cx="9" cy="7" r="4"/>
-                                </svg>
-                            </div>
-                            <div class="empty-state-title" style="font-size: 1.05rem; font-weight: 600; color: var(--text-primary);">暂无收藏的作者</div>
-                            <div class="empty-state-desc" style="color: var(--text-muted); font-size: 0.85rem; margin-top: 6px;">在“解析下载”中粘贴抖音用户主页链接即可快速访问并收藏作者。</div>
-                            <button class="btn btn-primary" onclick="Router.navigate('dy_parse')" style="margin-top: 16px; padding: 8px 18px; font-size: 0.88rem;">
-                                🔗 前往解析下载
-                            </button>
+                            <div class="empty-state-title" style="font-size: 1rem; font-weight: 600; color: var(--text-primary);">暂无收藏作者</div>
+                            <div class="empty-state-desc" style="color: var(--text-muted); font-size: 0.85rem; margin-top: 6px;">在上方粘贴链接打开主页后，点击「收藏作者」即可保存。</div>
                         </div>
                     </div>
                 </div>
@@ -88,19 +92,13 @@ const DyUserPage = {
                                 </div>
                                 <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
                                     <button class="btn btn-primary" onclick="DyUserPage.downloadAll()" id="dy-user-download-btn">
-                                        <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px;">
-                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                            <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                            <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                        </svg>
                                         下载主页作品
                                     </button>
-                                    <button class="btn btn-secondary" onclick="DyUserPage.toggleFavoriteAuthor()" id="dy-user-fav-btn" style="display: flex; align-items: center; gap: 6px; padding: 0 16px; height: 38px;">
-                                        <span id="dy-user-fav-star">⭐</span>
+                                    <button class="btn btn-secondary" onclick="DyUserPage.toggleFavoriteAuthor()" id="dy-user-fav-btn" style="display: flex; align-items: center; padding: 0 16px; height: 38px;">
                                         <span id="dy-user-fav-text">收藏作者</span>
                                     </button>
-                                    <button class="btn btn-secondary" onclick="DyUserPage.backToFavorites()" style="display: flex; align-items: center; gap: 6px; padding: 0 14px; height: 38px;" title="查看已收藏作者列表">
-                                        <span>👥 已收藏作者</span>
+                                    <button class="btn btn-secondary" onclick="DyUserPage.backToFavorites()" style="display: flex; align-items: center; padding: 0 14px; height: 38px;" title="查看已收藏作者列表">
+                                        <span>已收藏作者</span>
                                     </button>
                                 </div>
                             </div>
@@ -457,16 +455,14 @@ const DyUserPage = {
                 <div style="padding: var(--spacing-md);">
                     <h3 style="font-size: 0.95rem; margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; color: #ffffff;">${title}</h3>
                     <div style="display: flex; gap: var(--spacing-md); font-size: 0.85rem; color: var(--text-muted); margin-bottom: 12px;">
-                        <span>❤️ ${likes}</span>
-                        <span>💬 ${comments}</span>
+                        <span>赞 ${likes}</span>
+                        <span>评论 ${comments}</span>
                     </div>
                     <div style="display: flex; gap: 8px; margin-top: 8px;">
-                        <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); DyUserPage.downloadVideo('${awemeId}')" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); DyUserPage.downloadVideo('${awemeId}')" style="flex: 1; display: inline-flex; align-items: center; justify-content: center;">
                             <span>${isReplay ? '下载回放' : '下载视频'}</span>
                         </button>
-                        <button class="btn btn-sm" onclick="event.stopPropagation(); DyUserPage.downloadComments('${awemeId}')" title="下载并导出该视频全部评论" style="padding: 0 12px; height: 32px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; background: rgba(102, 126, 234, 0.15); color: #8ea5ff; border: 1px solid rgba(102, 126, 234, 0.4); border-radius: var(--radius-md); transition: all 0.2s;" onmouseenter="this.style.background='rgba(102, 126, 234, 0.28)'; this.style.borderColor='rgba(102, 126, 234, 0.7)';" onmouseleave="this.style.background='rgba(102, 126, 234, 0.15)'; this.style.borderColor='rgba(102, 126, 234, 0.4)';">
-                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        <button class="btn btn-sm" onclick="event.stopPropagation(); DyUserPage.downloadComments('${awemeId}')" title="下载并导出该视频全部评论" style="padding: 0 12px; height: 32px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; background: rgba(102, 126, 234, 0.15); color: #8ea5ff; border: 1px solid rgba(102, 126, 234, 0.4); border-radius: var(--radius-md); transition: all 0.2s;" onmouseenter="this.style.background='rgba(102, 126, 234, 0.28)'; this.style.borderColor='rgba(102, 126, 234, 0.7)';" onmouseleave="this.style.background='rgba(102, 126, 234, 0.15)'; this.style.borderColor='rgba(102, 126, 234, 0.4)';">
                             <span>下载评论</span>
                         </button>
                     </div>
@@ -580,24 +576,12 @@ const DyUserPage = {
         if (status === 'running') {
             btn.className = "btn btn-error";
             btn.onclick = () => DyUserPage.cancelDownloadAll();
-            btn.innerHTML = `
-                <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px; color: var(--error);">
-                    <rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor"/>
-                </svg>
-                取消批量下载
-            `;
+            btn.textContent = '取消批量下载';
             btn.disabled = false;
         } else {
             btn.className = "btn btn-primary";
             btn.onclick = () => DyUserPage.downloadAll();
-            btn.innerHTML = `
-                <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px;">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                批量下载全部${label}
-            `;
+            btn.textContent = `批量下载全部${label}`;
             btn.disabled = false;
         }
     },
@@ -666,11 +650,6 @@ const DyUserPage = {
             container.innerHTML = `
                 <button class="btn btn-secondary btn-sm" id="dy-user-select-all-btn" onclick="DyUserPage.toggleSelectAll()" style="padding: 6px 12px; font-size: 0.85rem;">全选</button>
                 <button class="btn btn-primary" onclick="DyUserPage.downloadSelected()" id="dy-user-batch-download-btn" disabled>
-                    <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px; display: inline-block; vertical-align: text-bottom;">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
                     开始下载 (0)
                 </button>
                 <button class="btn btn-secondary" onclick="DyUserPage.exitSelectMode()">
@@ -680,11 +659,6 @@ const DyUserPage = {
         } else {
             container.innerHTML = `
                 <button class="btn btn-primary" onclick="DyUserPage.enterSelectMode()">
-                    <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px; display: inline-block; vertical-align: text-bottom;">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
                     批量选择下载
                 </button>
             `;
@@ -696,15 +670,7 @@ const DyUserPage = {
         if (!downloadBtn) return;
         const selected = this.getSelectedVideos();
         downloadBtn.disabled = selected.length === 0;
-
-        downloadBtn.innerHTML = `
-            <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px; display: inline-block; vertical-align: text-bottom;">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            开始下载 (${selected.length})
-        `;
+        downloadBtn.textContent = `开始下载 (${selected.length})`;
 
         const selectAllBtn = document.getElementById('dy-user-select-all-btn');
         if (selectAllBtn) {
@@ -787,6 +753,51 @@ const DyUserPage = {
         this.showFavoritesSelector();
     },
 
+    async openByInput() {
+        const input = document.getElementById('dy-user-quick-input');
+        const btn = document.getElementById('dy-user-quick-open-btn');
+        const raw = (input ? input.value : '').trim();
+        if (!raw) {
+            Toast.show('请先粘贴抖音博主主页链接、分享口令或 sec_uid', 'warning');
+            return;
+        }
+
+        // 1. 直接输入了 sec_uid
+        if (/^MS4wLjAB[A-Za-z0-9_\-]+$/.test(raw)) {
+            this.selectAuthor(raw);
+            return;
+        }
+
+        // 2. 链接中包含 /user/<sec_uid>
+        const directMatch = raw.match(/\/user\/(MS4wLjAB[A-Za-z0-9_\-]+)/);
+        if (directMatch && directMatch[1]) {
+            this.selectAuthor(directMatch[1]);
+            return;
+        }
+
+        // 3. 短链或分享口令 -> 调用后端 detect-url 解析出 sec_uid
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = '解析中...';
+        }
+        try {
+            const data = await API.post('/api/douyin/detect-url', { url: raw });
+            const secUid = data.sec_uid || (data.type === 'user' ? data.id : '') || data.author_sec_uid || '';
+            if (!secUid) {
+                Toast.show('未能从该链接提取到作者主页 ID，请粘贴抖音用户主页链接', 'warning');
+                return;
+            }
+            this.selectAuthor(secUid);
+        } catch (err) {
+            // API.post 已统一 Toast 提示错误
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '打开主页';
+            }
+        }
+    },
+
     selectAuthor(secUid) {
         window.location.hash = `#dy_user?sec_uid=${encodeURIComponent(secUid)}`;
         this.loadUser(secUid);
@@ -842,7 +853,7 @@ const DyUserPage = {
                     });
                     const data = await res.json();
                     if (data.error) throw new Error(data.error);
-                    Toast.show(`✅ 成功抓取 ${data.count} 条评论并保存在作者目录下！`, 'success');
+                    Toast.show(`成功抓取 ${data.count} 条评论并保存在作者目录下`, 'success');
                 } catch (err) {
                     Toast.show(`导出评论失败: ${err.message}`, 'error');
                 }
@@ -894,7 +905,7 @@ const DyUserPage = {
                 unique_id: this.user.unique_id || this.user.short_id || '',
                 time: Date.now()
             });
-            Toast.show('⭐ 已收藏该作者！可在主页作者列表中快速访问', 'success');
+            Toast.show('已收藏该作者，可在作者列表中快速访问', 'success');
             isFav = true;
         }
         try {
@@ -954,10 +965,10 @@ const DyUserPage = {
                         <p style="margin: 4px 0 0 0; font-family: monospace; font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escUniqueId}">${escUniqueId ? 'ID: ' + escUniqueId : '点击进入主页'}</p>
                     </div>
                     <button data-sec-uid="${escSecUid}" onclick="event.stopPropagation(); DyUserPage.removeFavoriteAuthor(this.dataset.secUid)"
-                            title="取消收藏" 
-                            style="width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-color); background: transparent; color: var(--text-muted); display: flex; align-items: center; justify-content: center; font-size: 12px; cursor: pointer; flex-shrink: 0; transition: all 0.2s; padding: 0;" 
-                            onmouseenter="this.style.background='rgba(239, 68, 68, 0.12)'; this.style.color='#ef4444'; this.style.borderColor='rgba(239, 68, 68, 0.3)';" 
-                            onmouseleave="this.style.background='transparent'; this.style.color='var(--text-muted)'; this.style.borderColor='var(--border-color)';">✕</button>
+                            title="取消收藏"
+                            style="border-radius: 6px; border: 1px solid var(--border-color); background: transparent; color: var(--text-muted); font-size: 0.75rem; cursor: pointer; flex-shrink: 0; transition: all 0.2s; padding: 2px 8px;"
+                            onmouseenter="this.style.background='rgba(239, 68, 68, 0.12)'; this.style.color='#ef4444'; this.style.borderColor='rgba(239, 68, 68, 0.3)';"
+                            onmouseleave="this.style.background='transparent'; this.style.color='var(--text-muted)'; this.style.borderColor='var(--border-color)';">移除</button>
                     <div class="dyq-author-actions" style="width:100%;justify-content:flex-end"><button class="btn btn-secondary btn-sm" data-sec-uid="${escSecUid}" onclick="event.stopPropagation(); DyUserPage.downloadAuthor(this.dataset.secUid)">下载主页</button></div>
                 </div>
             `;
@@ -1009,20 +1020,17 @@ const DyUserPage = {
     },
 
     updateFavoriteAuthorButton() {
-        const starEl = document.getElementById('dy-user-fav-star');
         const textEl = document.getElementById('dy-user-fav-text');
         const btn = document.getElementById('dy-user-fav-btn');
-        if (!btn || !starEl || !textEl) return;
+        if (!btn || !textEl) return;
 
         const isFav = this.isFavoriteAuthor(this.secUid);
         if (isFav) {
-            starEl.textContent = '★';
             textEl.textContent = '已收藏';
             btn.style.color = '#f59e0b';
             btn.style.borderColor = 'rgba(245, 158, 11, 0.4)';
             btn.style.background = 'rgba(245, 158, 11, 0.08)';
         } else {
-            starEl.textContent = '⭐';
             textEl.textContent = '收藏作者';
             btn.style.color = '';
             btn.style.borderColor = '';

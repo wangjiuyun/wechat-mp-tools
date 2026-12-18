@@ -5,68 +5,66 @@ const SettingsPage = {
     render() {
         return `
             <div class="page-header">
-                <h2>⚙️ 系统设置</h2>
-                <p>配置抖音视频/图集下载目录、保存选项及请求参数</p>
+                <h2>系统设置</h2>
+                <p>下载目录、保存选项与服务连接</p>
             </div>
 
             <div class="card">
                 <div class="card-header">
-                    <span class="card-title">下载与保存配置</span>
+                    <span class="card-title">下载与保存</span>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">下载根目录</label>
-                    <input type="text" class="form-input" id="setting-download-dir" placeholder="例如：./data/douyin_downloads" />
-                    <div class="form-hint">抖音视频与图集将直接保存在该目录下（留空则使用默认路径 data/douyin_downloads）</div>
+                    <label class="form-label">下载目录</label>
+                    <input type="text" class="form-input" id="setting-download-dir" placeholder="默认：./data/douyin_downloads" />
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">媒体文件保存选项</label>
+                    <label class="form-label">保存选项</label>
                     <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 6px;">
                         <label class="form-checkbox-label" style="display: flex; align-items: center; gap: 8px;">
                             <input type="checkbox" id="setting-media-folders">
-                            <span>按作者分文件夹保存（默认直接保存到下载根目录，图集始终保留独立图片包）</span>
+                            <span>按作者分文件夹保存</span>
                         </label>
                         <label class="form-checkbox-label" style="display: flex; align-items: center; gap: 8px;">
                             <input type="checkbox" id="setting-media-text">
-                            <span>同时保存作品文案（.txt）</span>
+                            <span>同时保存文案（.txt）</span>
                         </label>
                         <label class="form-checkbox-label" style="display: flex; align-items: center; gap: 8px;">
                             <input type="checkbox" id="setting-douyin-bgm">
-                            <span>抖音图集同时下载背景音乐（bgm.mp3）</span>
+                            <span>图集同时下载 BGM（bgm.mp3）</span>
                         </label>
                     </div>
                 </div>
 
-                <div class="form-group">
-                    <label class="form-label">下载失败最大重试次数</label>
-                    <input type="number" class="form-input" id="setting-max-retries" min="1" max="10" value="3" style="max-width: 200px;" />
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+                    <div class="form-group">
+                        <label class="form-label">失败重试次数</label>
+                        <input type="number" class="form-input" id="setting-max-retries" min="1" max="10" value="3" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Web 访问密码（可选）</label>
+                        <input type="password" class="form-input" id="setting-admin-password" placeholder="留空免密" />
+                    </div>
                 </div>
 
-                <div class="form-group" style="margin-top: 8px;">
-                    <label class="form-label">Web 访问密码（可选）</label>
-                    <input type="password" class="form-input" id="setting-admin-password" placeholder="留空表示免密访问" />
-                    <div class="form-hint">若部署在局域网或服务器，可设置访问密码以启用基础认证保护</div>
-                </div>
-
-                <div style="display: flex; gap: 12px; margin-top: 20px;">
-                    <button class="btn btn-primary" id="btn-save-settings">💾 保存设置</button>
-                    <button class="btn btn-secondary" id="btn-reset-settings">↺ 恢复默认</button>
+                <div style="display: flex; gap: 12px; margin-top: 12px;">
+                    <button class="btn btn-primary" id="btn-save-settings">保存设置</button>
+                    <button class="btn btn-secondary" id="btn-reset-settings">恢复默认</button>
                 </div>
             </div>
 
             <div class="card" style="margin-top: var(--spacing-lg);">
                 <div class="card-header">
-                    <span class="card-title">🌐 前后端分离连接配置（可选）</span>
+                    <span class="card-title">后端连接（前后端分离用）</span>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">后端 API 地址</label>
-                    <div style="display: flex; gap: 8px;">
-                        <input type="url" class="form-input" id="setting-api-base" placeholder="同源部署留空；分离部署如 http://192.168.1.10:8040" style="flex: 1;" />
-                        <button class="btn btn-secondary" id="btn-test-api-base">🔌 测试连接</button>
-                        <button class="btn btn-primary" id="btn-save-api-base">应用地址</button>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <input type="url" class="form-input" id="setting-api-base" placeholder="同源留空；分离如 http://192.168.1.10:8040" style="flex: 1; min-width: 220px;" />
+                        <button class="btn btn-secondary" id="btn-test-api-base">测试</button>
+                        <button class="btn btn-primary" id="btn-save-api-base">应用</button>
                     </div>
-                    <div class="form-hint" id="setting-api-base-hint">保存在当前浏览器本地，清空并应用即恢复为同源模式。</div>
+                    <div class="form-hint" id="setting-api-base-hint" style="margin-top: 6px;">留空即同源模式。</div>
                 </div>
             </div>
         `;
@@ -90,11 +88,11 @@ const SettingsPage = {
             const resp = await fetch(target);
             const data = await resp.json();
             if (!resp.ok || data.ok === false) throw new Error(data.error || `HTTP ${resp.status}`);
-            const msg = `✅ 连接成功：${data.name || 'douyin-downloader'} v${data.version || '-'}（日志级别: ${data.log_level || 'INFO'}）`;
+            const msg = `连接成功：${data.name || 'douyin-downloader'} v${data.version || '-'}（日志级别: ${data.log_level || 'INFO'}）`;
             if (hint) hint.textContent = msg;
             Toast.success(msg);
         } catch (err) {
-            const msg = '❌ 连接失败：' + (err.message || err);
+            const msg = '连接失败：' + (err.message || err);
             if (hint) hint.textContent = msg;
             Toast.error(msg);
         }

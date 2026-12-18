@@ -17,18 +17,18 @@ const DyFilesPage = {
             <div class="page-header">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                     <div>
-                        <h2 class="page-title">📁 文件管理</h2>
-                        <p class="page-description" id="dy-files-host-path">浏览、在线播放、下载或清理已保存的全部抖音视频与图集文件</p>
+                        <h2 class="page-title">文件管理</h2>
+                        <p class="page-description" id="dy-files-host-path">浏览、播放、下载与清理本地文件</p>
                     </div>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                         <button class="btn btn-secondary" id="dy-files-up-btn" onclick="DyFilesPage.goParent()" style="display: none;">
-                            ⬆️ 返回上级
+                            上级
                         </button>
                         <button class="btn btn-secondary" id="dy-files-view-btn" onclick="DyFilesPage.toggleViewMode()">
-                            ☰ 列表视图
+                            列表
                         </button>
                         <button class="btn btn-secondary" onclick="DyFilesPage.loadDir(DyFilesPage.currentDir)">
-                            🔄 刷新
+                            刷新
                         </button>
                     </div>
                 </div>
@@ -44,9 +44,9 @@ const DyFilesPage = {
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                     <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="dy-files-filter-tabs">
                         <button class="btn btn-primary btn-sm" data-kind="all" onclick="DyFilesPage.setFilter('all')">全部</button>
-                        <button class="btn btn-secondary btn-sm" data-kind="video" onclick="DyFilesPage.setFilter('video')">🎬 视频</button>
-                        <button class="btn btn-secondary btn-sm" data-kind="image" onclick="DyFilesPage.setFilter('image')">🖼️ 图片</button>
-                        <button class="btn btn-secondary btn-sm" data-kind="folder" onclick="DyFilesPage.setFilter('folder')">📁 文件夹</button>
+                        <button class="btn btn-secondary btn-sm" data-kind="video" onclick="DyFilesPage.setFilter('video')">视频</button>
+                        <button class="btn btn-secondary btn-sm" data-kind="image" onclick="DyFilesPage.setFilter('image')">图片</button>
+                        <button class="btn btn-secondary btn-sm" data-kind="folder" onclick="DyFilesPage.setFilter('folder')">文件夹</button>
                     </div>
                     <input
                         type="text"
@@ -67,10 +67,9 @@ const DyFilesPage = {
 
             <!-- 空态 -->
             <div id="dy-files-empty" class="card" style="display: none; text-align: center; padding: 60px 24px;">
-                <div style="font-size: 2.6rem; margin-bottom: 12px;">📂</div>
                 <h3 style="margin-bottom: 8px; color: var(--text-primary);">当前目录暂无文件</h3>
                 <p style="color: var(--text-muted); margin-bottom: 20px;">前往「解析下载」下载抖音视频或图集后，文件会实时展示在这里。</p>
-                <button class="btn btn-primary" onclick="Router.navigate('dy_parse')">🔗 前往解析下载</button>
+                <button class="btn btn-primary" onclick="Router.navigate('dy_parse')">前往解析下载</button>
             </div>
 
             <!-- 文件列表容器 -->
@@ -165,7 +164,7 @@ const DyFilesPage = {
     toggleViewMode() {
         this.viewMode = this.viewMode === 'grid' ? 'list' : 'grid';
         const btn = document.getElementById('dy-files-view-btn');
-        if (btn) btn.textContent = this.viewMode === 'grid' ? '☰ 列表视图' : '⊞ 网格视图';
+        if (btn) btn.textContent = this.viewMode === 'grid' ? '列表' : '网格';
         this.renderItems();
     },
 
@@ -189,11 +188,6 @@ const DyFilesPage = {
             if (this.searchKeyword && !item.name.toLowerCase().includes(this.searchKeyword)) return false;
             return true;
         });
-    },
-
-    iconForKind(kind) {
-        const map = { folder: '📁', video: '🎬', image: '🖼️', audio: '🎵', text: '📄', other: '📦' };
-        return map[kind] || '📄';
     },
 
     badgeLabel(item) {
@@ -262,15 +256,11 @@ const DyFilesPage = {
         } else if (item.kind === 'video') {
             thumbHtml = `
                 <video src="${API.url(item.preview_url)}#t=0.5" preload="metadata" muted style="width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;"></video>
-                <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.25);">
-                    <span style="width: 44px; height: 44px; border-radius: 50%; background: rgba(254,44,85,0.88); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem; padding-left: 3px;">▶</span>
-                </div>
             `;
         } else {
             thumbHtml = `
-                <div style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text-secondary);">
-                    <span style="font-size: 2.6rem;">${this.iconForKind(item.kind)}</span>
-                    <span style="font-size: 0.78rem; color: var(--text-muted);">${this.esc(this.badgeLabel(item))}</span>
+                <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.9rem; font-weight: 500;">
+                    ${this.esc(this.badgeLabel(item))}
                 </div>
             `;
         }
@@ -289,7 +279,7 @@ const DyFilesPage = {
                 </div>
                 <div style="padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1;">
                     <div title="${this.esc(item.name)}" style="font-weight: 600; font-size: 0.9rem; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        ${this.iconForKind(item.kind)} ${this.esc(item.name)}
+                        ${this.esc(item.name)}
                     </div>
                     <div style="font-size: 0.78rem; color: var(--text-muted); display: flex; justify-content: space-between;">
                         <span>${this.esc(this.badgeLabel(item))}</span>
@@ -297,12 +287,12 @@ const DyFilesPage = {
                     </div>
                     <div style="display: flex; gap: 6px; margin-top: auto; padding-top: 6px;">
                         ${item.is_dir
-                            ? `<button class="btn btn-primary btn-sm" style="flex: 1;" onclick="DyFilesPage.enterDir(${this.jsArg(item.rel_path)})">📂 打开</button>
-                               <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${this.jsArg(item.abs_path)})" title="打包下载 ZIP">📦</button>`
-                            : `<button class="btn btn-primary btn-sm" style="flex: 1;" onclick="App.previewMedia(${this.jsArg(item.abs_path)}, ${this.jsArg(item.name)})">${item.kind === 'video' ? '▶️ 播放' : '👁️ 预览'}</button>
-                               <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${this.jsArg(item.abs_path)})" title="下载到本机">⬇️</button>`
+                            ? `<button class="btn btn-primary btn-sm" style="flex: 1;" onclick="DyFilesPage.enterDir(${this.jsArg(item.rel_path)})">打开</button>
+                               <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${this.jsArg(item.abs_path)})" title="打包下载 ZIP">打包</button>`
+                            : `<button class="btn btn-primary btn-sm" style="flex: 1;" onclick="App.previewMedia(${this.jsArg(item.abs_path)}, ${this.jsArg(item.name)})">${item.kind === 'video' ? '播放' : '预览'}</button>
+                               <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${this.jsArg(item.abs_path)})" title="下载到本机">下载</button>`
                         }
-                        <button class="btn btn-secondary btn-sm" onclick="DyFilesPage.deleteEntry(${this.jsArg(item.abs_path)}, ${this.jsArg(item.name)}, ${item.is_dir ? 'true' : 'false'})" title="删除" style="color: var(--error);">🗑️</button>
+                        <button class="btn btn-secondary btn-sm" onclick="DyFilesPage.deleteEntry(${this.jsArg(item.abs_path)}, ${this.jsArg(item.name)}, ${item.is_dir ? 'true' : 'false'})" title="删除" style="color: var(--error);">删除</button>
                     </div>
                 </div>
             </div>
@@ -320,7 +310,7 @@ const DyFilesPage = {
             <tr data-highlighted="${isHl ? '1' : '0'}" style="border-bottom: 1px solid var(--border-color); ${rowBg}">
                 <td style="padding: 11px 16px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     <a href="javascript:void(0)" onclick="${nameClick}" style="color: var(--text-primary); text-decoration: none; font-weight: 500;" title="${this.esc(item.name)}">
-                        ${this.iconForKind(item.kind)} ${this.esc(item.name)}
+                        ${this.esc(item.name)}
                     </a>
                 </td>
                 <td style="padding: 11px 12px; color: var(--text-secondary);">${this.esc(this.badgeLabel(item))}</td>
@@ -329,11 +319,11 @@ const DyFilesPage = {
                 <td style="padding: 11px 16px; text-align: right; white-space: nowrap;">
                     ${item.is_dir
                         ? `<button class="btn btn-primary btn-sm" style="padding: 3px 10px; margin-right: 4px;" onclick="DyFilesPage.enterDir(${this.jsArg(item.rel_path)})">打开</button>
-                           <button class="btn btn-secondary btn-sm" style="padding: 3px 10px; margin-right: 4px;" onclick="App.triggerFileDownload(${this.jsArg(item.abs_path)})">📦 ZIP</button>`
-                        : `<button class="btn btn-primary btn-sm" style="padding: 3px 10px; margin-right: 4px;" onclick="App.previewMedia(${this.jsArg(item.abs_path)}, ${this.jsArg(item.name)})">${item.kind === 'video' ? '▶️ 播放' : '预览'}</button>
-                           <button class="btn btn-secondary btn-sm" style="padding: 3px 10px; margin-right: 4px;" onclick="App.triggerFileDownload(${this.jsArg(item.abs_path)})">⬇️ 下载</button>`
+                           <button class="btn btn-secondary btn-sm" style="padding: 3px 10px; margin-right: 4px;" onclick="App.triggerFileDownload(${this.jsArg(item.abs_path)})">打包</button>`
+                        : `<button class="btn btn-primary btn-sm" style="padding: 3px 10px; margin-right: 4px;" onclick="App.previewMedia(${this.jsArg(item.abs_path)}, ${this.jsArg(item.name)})">${item.kind === 'video' ? '播放' : '预览'}</button>
+                           <button class="btn btn-secondary btn-sm" style="padding: 3px 10px; margin-right: 4px;" onclick="App.triggerFileDownload(${this.jsArg(item.abs_path)})">下载</button>`
                     }
-                    <button class="btn btn-secondary btn-sm" style="padding: 3px 8px; color: var(--error);" onclick="DyFilesPage.deleteEntry(${this.jsArg(item.abs_path)}, ${this.jsArg(item.name)}, ${item.is_dir ? 'true' : 'false'})" title="删除">🗑️</button>
+                    <button class="btn btn-secondary btn-sm" style="padding: 3px 8px; color: var(--error);" onclick="DyFilesPage.deleteEntry(${this.jsArg(item.abs_path)}, ${this.jsArg(item.name)}, ${item.is_dir ? 'true' : 'false'})" title="删除">删除</button>
                 </td>
             </tr>
         `;

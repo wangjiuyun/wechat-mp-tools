@@ -8,8 +8,8 @@ const DyLoginComponent = {
     render() {
         return `
             <div class="page-header">
-                <h2 class="page-title">🔑 抖音账号登录</h2>
-                <p style="color: var(--text-secondary); margin-top: 8px;">直接用抖音 App 扫描网页中的二维码即可自动获取登录凭证，无需手动抓包（公开单条视频不登录也可直接下载）</p>
+                <h2 class="page-title">账号登录</h2>
+                <p style="color: var(--text-secondary); margin-top: 6px;">扫码或粘贴 Cookie 登录（公开单条视频免登录可直接下）</p>
             </div>
 
             <div class="card login-card" style="max-width: 540px; margin: 28px auto; text-align: center;">
@@ -33,27 +33,24 @@ const DyLoginComponent = {
                             <img id="dy-qr-img" src="" alt="抖音登录二维码" style="max-width: 100%; max-height: 320px; display: block; border-radius: 6px;" />
                         </div>
                         <p id="dy-qr-caption" style="margin-top: 10px; font-size: 0.85rem; color: var(--text-secondary);">
-                            打开手机 <strong>抖音 App</strong> → 扫一扫 → 在手机上确认登录
+                            打开手机 <strong>抖音 App</strong>，使用扫一扫并在手机上确认登录
                         </p>
                     </div>
 
-                    <div id="dy-sms-box" style="display: none; margin: 16px auto; max-width: 420px; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; text-align: left;">
-                        <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 6px; font-size: 0.95rem;">
-                            📩 扫码后若需要短信验证（点这里操作）
-                        </div>
-                        <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 10px;">
-                            手机扫码确认后，如果抖音要求短信验证：先点「发送验证码」，再输入手机收到的验证码提交。
+                    <div id="dy-sms-box" style="display: none; margin: 16px auto; max-width: 420px; padding: 14px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 10px; text-align: left;">
+                        <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 8px; font-size: 0.9rem;">
+                            短信验证（扫码后若需要）
                         </div>
                         <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-                            <button id="btn-dy-send-sms" class="btn btn-secondary" style="white-space: nowrap;">📩 发送验证码</button>
-                            <input type="text" id="dy-sms-code-input" class="form-input" placeholder="输入手机收到的短信验证码" maxlength="8" style="flex: 1;" />
+                            <button id="btn-dy-send-sms" class="btn btn-secondary" style="white-space: nowrap;">发送验证码</button>
+                            <input type="text" id="dy-sms-code-input" class="form-input" placeholder="输入 6 位短信验证码" maxlength="8" style="flex: 1;" />
                         </div>
-                        <button id="btn-dy-submit-sms" class="btn btn-primary" style="width: 100%;">✅ 提交验证码完成登录</button>
+                        <button id="btn-dy-submit-sms" class="btn btn-primary" style="width: 100%;">提交验证码</button>
                     </div>
 
                     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px;">
                         <button id="btn-dy-start-login" class="btn btn-primary" style="padding: 10px 26px; font-size: 1rem; border-radius: 8px;">
-                            📱 获取扫码二维码
+                            获取扫码二维码
                         </button>
                         <button id="btn-dy-cancel-login" class="btn btn-secondary" style="padding: 10px 22px; font-size: 1rem; border-radius: 8px; display: none;">
                             取消扫码
@@ -69,15 +66,14 @@ const DyLoginComponent = {
             <div class="card" style="max-width: 540px; margin: 20px auto;">
                 <details id="dy-manual-cookie-details">
                     <summary style="cursor: pointer; font-weight: 600; color: var(--text-primary); padding: 4px 0;">
-                        ⚙️ 手动粘贴 Cookie（扫码遇到验证码时的备用方式）
+                        手动粘贴 Cookie
                     </summary>
-                    <div class="form-group" style="margin-top: 14px; text-align: left;">
-                        <label class="form-label" style="color: var(--text-primary); font-weight: 500;">抖音网页版 Cookie 字符串</label>
-                        <textarea id="dy-cookie-textarea" class="form-input" style="height: 96px; font-family: monospace; font-size: 0.84rem; resize: vertical; border-radius: 8px;" placeholder="在浏览器登录 douyin.com 后，按 F12 → Network 复制请求头里的 Cookie 粘贴到此处..."></textarea>
+                    <div class="form-group" style="margin-top: 12px; text-align: left;">
+                        <textarea id="dy-cookie-textarea" class="form-input" style="height: 90px; font-family: monospace; font-size: 0.84rem; resize: vertical; border-radius: 8px;" placeholder="粘贴抖音 Cookie（支持普通字符串或 Cookie-Editor JSON）..."></textarea>
                     </div>
                     <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px;">
                         <button class="btn btn-secondary" onclick="DyLoginComponent.clearCookie()" style="padding: 8px 16px; border-radius: 8px;">清空</button>
-                        <button class="btn btn-primary" onclick="DyLoginComponent.saveCookie()" style="padding: 8px 20px; border-radius: 8px;">💾 保存凭证</button>
+                        <button class="btn btn-primary" onclick="DyLoginComponent.saveCookie()" style="padding: 8px 20px; border-radius: 8px;">保存凭证</button>
                     </div>
                 </details>
             </div>
@@ -177,7 +173,7 @@ const DyLoginComponent = {
             }
             if (qrContainer) qrContainer.style.display = 'none';
             if (statusEl) {
-                statusEl.textContent = '⏳ 正在后台加载抖音登录二维码，约需 3~5 秒...';
+                statusEl.textContent = '正在后台加载抖音登录二维码，约需 3~5 秒...';
                 statusEl.style.color = 'var(--text-primary)';
             }
 
@@ -190,7 +186,7 @@ const DyLoginComponent = {
             if (startBtn) startBtn.disabled = false;
             if (cancelBtn) cancelBtn.style.display = 'none';
             if (statusEl) {
-                statusEl.textContent = '❌ 启动失败: ' + err.message;
+                statusEl.textContent = '启动失败: ' + err.message;
                 statusEl.style.color = 'var(--error)';
             }
         }
@@ -242,7 +238,7 @@ const DyLoginComponent = {
             setTimeout(() => {
                 if (btn) {
                     btn.disabled = false;
-                    btn.textContent = '✅ 确认提交验证码';
+                    btn.textContent = '提交验证码';
                 }
             }, 1500);
         }
@@ -306,7 +302,7 @@ const DyLoginComponent = {
                 if (qrCaption) {
                     qrCaption.innerHTML = data.status === 'need_sms'
                         ? '上方为抖音当前验证提示，请在下方完成短信验证'
-                        : '打开手机 <strong>抖音 App</strong> → 扫一扫 → 在手机上确认登录';
+                        : '打开手机 <strong>抖音 App</strong>，使用扫一扫并在手机上确认登录';
                 }
                 if (smsBox) {
                     smsBox.style.display = 'block';
@@ -335,11 +331,11 @@ const DyLoginComponent = {
                     }
                 }
                 if (statusEl) {
-                    statusEl.textContent = '✅ 已登录，可直接前往「解析下载」或「用户主页」';
+                    statusEl.textContent = '已登录，可直接前往「解析下载」或「作者主页」';
                     statusEl.style.color = 'var(--success)';
                 }
                 if (logoutBtn) logoutBtn.style.display = 'inline-flex';
-                if (startBtn) startBtn.textContent = '🔄 重新扫码切换账号';
+                if (startBtn) startBtn.textContent = '重新扫码切换账号';
 
                 this.loadSettings();
                 if (window.App && typeof App.checkAuthStatus === 'function') {
@@ -348,10 +344,10 @@ const DyLoginComponent = {
             } else {
                 if (accountCard) accountCard.style.display = 'none';
                 if (logoutBtn) logoutBtn.style.display = 'none';
-                if (startBtn) startBtn.textContent = '📱 获取扫码二维码';
+                if (startBtn) startBtn.textContent = '获取扫码二维码';
                 if (statusEl) {
                     statusEl.textContent = data.status === 'error'
-                        ? ('❌ ' + (data.message || '登录失败'))
+                        ? (data.message || '登录失败')
                         : (data.message || '未登录，点击下方按钮获取二维码');
                     statusEl.style.color = data.status === 'error' ? 'var(--error)' : 'var(--text-secondary)';
                 }

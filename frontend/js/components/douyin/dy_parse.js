@@ -32,36 +32,21 @@ const DyParsePage = {
                 }
             </style>
             <div class="page-header">
-                <h2 class="page-title">解析与下载</h2>
-                <p class="page-description">粘贴一条或多条抖音分享口令/链接，支持「一键直接下载」或「检测后预览下载」</p>
+                <h2 class="page-title">解析下载</h2>
+                <p class="page-description">粘贴抖音链接（支持单条或多行批量），一键下载无水印视频或图集</p>
             </div>
             
             <div class="card" style="margin-bottom: var(--spacing-lg);">
                 <div class="form-group" style="margin-bottom: var(--spacing-md);">
-                    <label class="form-label">抖音链接 / 分享口令（支持多行批量粘贴）</label>
                     <div style="display: flex; gap: var(--spacing-sm); align-items: stretch;">
-                        <textarea id="dy-url-input" class="form-input" rows="3" placeholder="粘贴抖音视频/图集/直播/合集/主页链接（支持一次粘贴多条，每行一条）..." style="flex: 1; resize: vertical; min-height: 76px;" oninput="DyParsePage.onUrlInput()"></textarea>
-                        <div style="display: flex; flex-direction: column; gap: 8px; min-width: 118px;">
-                            <button class="btn btn-primary" onclick="DyParsePage.quickDownload()" id="dy-quick-download-btn" style="flex: 1; font-weight: 600;">⚡ 一键下载</button>
-                            <button class="btn btn-secondary" onclick="DyParsePage.detectUrl()" id="dy-detect-btn" style="flex: 1;">🔍 检测预览</button>
+                        <textarea id="dy-url-input" class="form-input" rows="3" placeholder="粘贴抖音链接或分享口令（多条请换行）..." style="flex: 1; resize: vertical; min-height: 76px;" oninput="DyParsePage.onUrlInput()"></textarea>
+                        <div style="display: flex; flex-direction: column; gap: 8px; min-width: 110px;">
+                            <button class="btn btn-primary" onclick="DyParsePage.quickDownload()" id="dy-quick-download-btn" style="flex: 1; font-weight: 600;">一键下载</button>
+                            <button class="btn btn-secondary" onclick="DyParsePage.detectUrl()" id="dy-detect-btn" style="flex: 1;">预览</button>
                         </div>
                     </div>
-                    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;">
-                        <span style="display: inline-flex; align-items: center; gap: 4px; background: rgba(59, 130, 246, 0.1); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.25); padding: 4px 10px; border-radius: 16px; font-size: 0.78rem; font-weight: 500;">
-                            📹 短视频 / 图文
-                        </span>
-                        <span style="display: inline-flex; align-items: center; gap: 4px; background: rgba(139, 92, 246, 0.1); color: #8b5cf6; border: 1px solid rgba(139, 92, 246, 0.25); padding: 4px 10px; border-radius: 16px; font-size: 0.78rem; font-weight: 500;">
-                            🎬 直播回放 (/vsdetail/ 或 episode/)
-                        </span>
-                        <span style="display: inline-flex; align-items: center; gap: 4px; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.25); padding: 4px 10px; border-radius: 16px; font-size: 0.78rem; font-weight: 500;">
-                            🔴 实时直播间 (live.douyin.com)
-                        </span>
-                        <span style="display: inline-flex; align-items: center; gap: 4px; background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.25); padding: 4px 10px; border-radius: 16px; font-size: 0.78rem; font-weight: 500;">
-                            📁 视频合集
-                        </span>
-                        <span style="display: inline-flex; align-items: center; gap: 4px; background: rgba(245, 158, 11, 0.1); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.25); padding: 4px 10px; border-radius: 16px; font-size: 0.78rem; font-weight: 500;">
-                            👤 博主主页
-                        </span>
+                    <div style="margin-top: 8px; font-size: 0.8rem; color: var(--text-muted);">
+                        支持：视频 · 图集 · 博主主页 · 合集 · 直播
                     </div>
                 </div>
 
@@ -77,7 +62,7 @@ const DyParsePage = {
                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                             <span id="dy-user-preview-name" style="font-weight: 600; font-size: 1.05rem; color: var(--text-primary);"></span>
                             <span id="dy-user-preview-id" style="font-size: 0.75rem; background: rgba(102, 126, 234, 0.12); color: var(--primary); padding: 2px 8px; border-radius: 4px; font-weight: 500;"></span>
-                            <span id="dy-user-live-tag" style="display: none; font-size: 0.75rem; background: rgba(239, 68, 68, 0.15); color: #ef4444; padding: 2px 8px; border-radius: 4px; font-weight: 600;">🔴 正在直播</span>
+                            <span id="dy-user-live-tag" style="display: none; font-size: 0.75rem; background: rgba(239, 68, 68, 0.15); color: #ef4444; padding: 2px 8px; border-radius: 4px; font-weight: 600;">正在直播</span>
                         </div>
                         <div id="dy-user-preview-sig" style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
                         <div style="display: flex; gap: 16px; margin-top: 6px; font-size: 0.82rem; color: var(--text-muted);">
@@ -86,13 +71,16 @@ const DyParsePage = {
                             <span>粉丝 <strong id="dy-user-preview-fans" style="color: var(--text-primary);">0</strong></span>
                         </div>
                     </div>
+                    <button class="btn btn-secondary btn-sm" id="dy-open-user-page-btn" onclick="DyParsePage.openDetectedUserPage()" style="white-space: nowrap; flex-shrink: 0;">
+                        进入作品主页
+                    </button>
                 </div>
 
                 <!-- 单条/回放卡片 (非博主/非直播链接时展示) -->
                 <div id="dy-media-preview-card" style="display: none; align-items: center; gap: 14px; padding: 14px; background: var(--bg-card); border-radius: var(--radius-md); margin-bottom: var(--spacing-md); border: 1px solid var(--border-color); box-shadow: var(--shadow-sm);">
                     <div id="dy-media-preview-thumb-wrap" style="width: 52px; height: 52px; border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--bg-input);">
                         <img id="dy-media-preview-thumb" src="" style="width: 100%; height: 100%; object-fit: cover; display: none;" />
-                        <span id="dy-media-preview-icon" style="font-size: 1.5rem;">📹</span>
+                        <span id="dy-media-preview-icon" style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">视频</span>
                     </div>
                     <div style="flex: 1; min-width: 0;">
                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -108,20 +96,20 @@ const DyParsePage = {
                     <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: var(--spacing-md);" id="dy-config-desc">请选择需要执行的录制或下载分类。</p>
                     
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--spacing-md); margin-bottom: var(--spacing-md);">
-                        <!-- 🔴 直播录制专用单选卡片 (仅直播时展示) -->
+                        <!-- 直播录制专用单选卡片 (仅直播时展示) -->
                         <div class="option-card option-card-live" id="card-live" onclick="DyParsePage.selectType('live')" style="display: none; cursor: pointer;">
                             <div class="option-card-header">
                                 <input type="radio" name="dy_type_option" id="radio-live" value="live" onclick="event.stopPropagation(); DyParsePage.selectType('live')">
-                                <span class="option-card-title" style="color: #ef4444; font-weight: 600;">🔴 录制直播</span>
+                                <span class="option-card-title" style="color: #ef4444; font-weight: 600;">录制直播</span>
                             </div>
                             <div class="option-card-desc" id="card-live-desc" style="color: rgba(239, 68, 68, 0.85);">实时录制当前直播视频流</div>
                         </div>
 
-                        <!-- 🎬 直播回放专用单选卡片 (仅当主播有真实回放时展示) -->
+                        <!-- 直播回放专用单选卡片 (仅当主播有真实回放时展示) -->
                         <div class="option-card option-card-replay" id="card-replay" onclick="DyParsePage.selectType('replay')" style="display: none; cursor: pointer;">
                             <div class="option-card-header">
                                 <input type="radio" name="dy_type_option" id="radio-replay" value="replay" onclick="event.stopPropagation(); DyParsePage.selectType('replay')">
-                                <span class="option-card-title" style="color: #8b5cf6; font-weight: 600;">🎬 直播回放</span>
+                                <span class="option-card-title" style="color: #8b5cf6; font-weight: 600;">直播回放</span>
                             </div>
                             <div class="option-card-desc" style="color: rgba(139, 92, 246, 0.85);">下载博主公开的直播回放</div>
                         </div>
@@ -156,10 +144,10 @@ const DyParsePage = {
                         </div>
                     </div>
 
-                    <!-- 🎥 直播录制码率 / 画质选择 -->
+                    <!-- 直播录制码率 / 画质选择 -->
                     <div id="dy-live-quality-wrap" style="display: none; margin-top: var(--spacing-sm); margin-bottom: var(--spacing-md); padding: 12px 14px; background: rgba(239, 68, 68, 0.04); border: 1px dashed rgba(239, 68, 68, 0.3); border-radius: var(--radius-sm);">
                         <label class="form-label" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 4px;">
-                            <span style="font-weight: 600; color: var(--text-primary);">🎥 直播录制画质 / 码率选择</span>
+                            <span style="font-weight: 600; color: var(--text-primary);">直播录制画质 / 码率选择</span>
                             <span style="font-size: 0.78rem; color: #ef4444;">建议选择 720P 高清以节省内存与磁盘空间</span>
                         </label>
                         <select id="dy-live-quality-select" class="form-input" style="width: 100%; font-size: 0.88rem; background: var(--bg-card); cursor: pointer;">
@@ -179,7 +167,6 @@ const DyParsePage = {
                 <!-- 操作按钮容器 (默认隐藏，仅在检测完成链接后展示) -->
                 <div style="display: none; justify-content: flex-end; margin-top: var(--spacing-md); gap: 10px; align-items: center;" id="dy-download-btn-wrapper">
                     <button class="btn btn-sm" onclick="DyParsePage.downloadComments()" id="dy-parse-comments-btn" style="display: none; align-items: center; gap: 6px; padding: 0 16px; height: 38px; font-weight: 600; background: rgba(102, 126, 234, 0.15); color: #8ea5ff; border: 1px solid rgba(102, 126, 234, 0.4); border-radius: var(--radius-md); transition: all 0.2s;" onmouseenter="this.style.background='rgba(102, 126, 234, 0.25)';" onmouseleave="this.style.background='rgba(102, 126, 234, 0.15)';">
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                         <span>下载评论</span>
                     </button>
                     <button class="btn btn-primary" onclick="DyParsePage.startDownload()" id="dy-parse-btn">开始下载</button>
@@ -191,12 +178,9 @@ const DyParsePage = {
             <div class="card" id="dy-download-status" style="display: none;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--spacing-md); flex-wrap: wrap; gap: 8px;">
                     <h3 style="margin: 0; font-size: 1.1rem;" id="dy-status-title">下载进度</h3>
-                    <!-- 📂 打开目录按钮：放置在「直播录制状态/下载进度」同一行最右侧 -->
+                    <!-- 打开目录按钮：放置在「直播录制状态/下载进度」同一行最右侧 -->
                     <button class="btn btn-secondary btn-sm" id="dy-open-folder-btn" onclick="DyParsePage.openFolder()" style="display: none; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.84rem; cursor: pointer; border-radius: var(--radius-sm);">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px; display: inline-block;">
-                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                        </svg>
-                        <span>📂 打开目录</span>
+                        <span>打开目录</span>
                     </button>
                 </div>
 
@@ -208,7 +192,7 @@ const DyParsePage = {
                     <span id="dy-progress-text" style="font-variant-numeric: tabular-nums; font-weight: 600; min-width: 45px;">0%</span>
                 </div>
 
-                <!-- 🔴 直播录制专用计时 HUD 仪表盘 -->
+                <!-- 直播录制专用计时 HUD 仪表盘 -->
                 <div id="dy-live-recording-hud" style="display: none; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; background: linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(220, 38, 38, 0.03) 100%); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); margin-bottom: var(--spacing-md);">
                     <div style="display: flex; align-items: center; gap: 14px;">
                         <div style="position: relative; width: 14px; height: 14px;">
@@ -228,10 +212,6 @@ const DyParsePage = {
 
                 <div style="display: flex; justify-content: flex-end; margin-bottom: var(--spacing-sm);">
                     <button class="btn btn-secondary btn-sm" onclick="DyParsePage.cancelDownload()" id="dy-cancel-btn" style="padding: 5px 14px; font-size: 0.85rem; height: 32px; display: none; align-items: center; gap: 4px;">
-                        <svg viewBox="0 0 24 24" fill="none" style="width: 14px; height: 14px; display: inline-block; vertical-align: text-bottom;">
-                            <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                            <line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                        </svg>
                         <span id="dy-cancel-btn-text">取消下载</span>
                     </button>
                 </div>
@@ -339,7 +319,7 @@ const DyParsePage = {
         if (multiLinks.length > 1) {
             const statusDiv = document.getElementById('dy-detection-status');
             const statusText = document.getElementById('dy-detection-text');
-            if (statusText) statusText.textContent = `已识别 ${multiLinks.length} 条抖音链接，点击右侧「⚡ 一键下载」即可全部批量下载`;
+            if (statusText) statusText.textContent = `已识别 ${multiLinks.length} 条抖音链接，点击右侧「一键下载」即可全部批量下载`;
             if (statusDiv) statusDiv.style.display = 'flex';
             return;
         }
@@ -410,7 +390,7 @@ const DyParsePage = {
                 }
 
                 if (data.type === 'live') {
-                    // 直播链接：显示直播录制卡片，并默认单选「🔴 录制直播」
+                    // 直播链接：显示直播录制卡片，并默认单选「录制直播」
                     if (qualitySelect && data.live_qualities && data.live_qualities.length > 0) {
                         qualitySelect.innerHTML = data.live_qualities.map(q => {
                             return `<option value="${q.key}" ${q.is_default ? 'selected' : ''}>${this.escapeHtml(q.name)}</option>`;
@@ -449,20 +429,20 @@ const DyParsePage = {
                 }
 
                 if (data.type === 'replay') {
-                    badgeEl.textContent = '🎬 直播回放';
+                    badgeEl.textContent = '直播回放';
                     badgeEl.style.background = 'rgba(139, 92, 246, 0.15)';
                     badgeEl.style.color = '#8b5cf6';
-                    iconEl.textContent = '🎬';
+                    iconEl.textContent = '回放';
                 } else if (data.type === 'mix') {
-                    badgeEl.textContent = '📁 视频合集';
+                    badgeEl.textContent = '视频合集';
                     badgeEl.style.background = 'rgba(16, 185, 129, 0.15)';
                     badgeEl.style.color = '#10b981';
-                    iconEl.textContent = '📁';
+                    iconEl.textContent = '合集';
                 } else {
-                    badgeEl.textContent = data.item_type === 'image' ? '🖼️ 图文作品' : '📹 视频作品';
+                    badgeEl.textContent = data.item_type === 'image' ? '图文作品' : '视频作品';
                     badgeEl.style.background = 'rgba(59, 130, 246, 0.15)';
                     badgeEl.style.color = '#3b82f6';
-                    iconEl.textContent = data.item_type === 'image' ? '🖼️' : '📹';
+                    iconEl.textContent = data.item_type === 'image' ? '图文' : '视频';
                 }
                 mediaCard.style.display = 'flex';
                 this.updateDownloadBtnLabel();
@@ -490,7 +470,7 @@ const DyParsePage = {
             if (commentsBtn) commentsBtn.style.display = 'none';
         } finally {
             detectBtn.disabled = false;
-            detectBtn.textContent = '检测链接';
+            detectBtn.textContent = '预览';
         }
     },
 
@@ -539,12 +519,12 @@ const DyParsePage = {
             return;
         }
         if (isRunning && isLiveMode) {
-            parseBtn.textContent = '⏹️ 停止录制并保存';
+            parseBtn.textContent = '停止录制并保存';
             parseBtn.className = 'btn btn-error';
             parseBtn.disabled = false;
             parseBtn.onclick = () => DyParsePage.cancelDownload();
         } else if (isRunning && !isLiveMode) {
-            parseBtn.textContent = '⏳ 下载进行中...';
+            parseBtn.textContent = '下载进行中...';
             parseBtn.className = 'btn btn-primary';
             parseBtn.disabled = true;
             parseBtn.onclick = () => DyParsePage.startDownload();
@@ -554,9 +534,9 @@ const DyParsePage = {
             parseBtn.onclick = () => DyParsePage.startDownload();
 
             if (this.selectedType === 'live') {
-                parseBtn.textContent = '🔴 开始录制直播';
+                parseBtn.textContent = '开始录制直播';
             } else if (this.selectedType === 'replay') {
-                parseBtn.textContent = '🎬 开始下载直播回放 (批量)';
+                parseBtn.textContent = '开始下载直播回放 (批量)';
             } else if (this.selectedType === 'post') {
                 parseBtn.textContent = '开始下载作品 (批量)';
             } else if (this.selectedType === 'like') {
@@ -599,7 +579,7 @@ const DyParsePage = {
         if (isLiveTask) {
             if (hud) hud.style.display = isRunning ? 'flex' : 'none';
             if (batchWrap) batchWrap.style.display = 'none';
-            if (statusTitle) statusTitle.textContent = isRunning ? '🔴 直播实时录制中' : '直播录制状态';
+            if (statusTitle) statusTitle.textContent = isRunning ? '直播实时录制中' : '直播录制状态';
             if (cancelBtnText) cancelBtnText.textContent = '停止录制并保存';
             if (cancelBtn) {
                 cancelBtn.style.display = isRunning ? 'flex' : 'none';
@@ -646,6 +626,16 @@ const DyParsePage = {
         }
     },
 
+    openDetectedUserPage() {
+        const data = this.detectedData;
+        const secUid = data && (data.sec_uid || (data.type === 'user' ? data.id : ''));
+        if (!secUid) {
+            Toast.show('未获取到博主主页 ID', 'warning');
+            return;
+        }
+        Router.navigate('dy_user', { sec_uid: secUid });
+    },
+
     async openFolder() {
         try {
             const res = await fetch(API.url('/api/douyin/open-folder'), {
@@ -683,7 +673,7 @@ const DyParsePage = {
         const logContainer = document.getElementById('dy-log-container');
         if (quickBtn) {
             quickBtn.disabled = true;
-            quickBtn.textContent = '⏳ 下载中...';
+            quickBtn.textContent = '下载中...';
         }
 
         try {
@@ -692,7 +682,7 @@ const DyParsePage = {
                 if (progressCard) progressCard.style.display = 'block';
                 this.updateStatusView({ task_type: 'batch', status: 'running', total: urls.length, downloaded_count: 0 });
                 if (logContainer) {
-                    logContainer.innerHTML = `<div style="margin-bottom: 4px; color: var(--primary);">[${new Date().toLocaleTimeString()}] 🚀 已识别 ${urls.length} 条链接，开始批量下载...</div>`;
+                    logContainer.innerHTML = `<div style="margin-bottom: 4px; color: var(--primary);">[${new Date().toLocaleTimeString()}] 已识别 ${urls.length} 条链接，开始批量下载...</div>`;
                 }
                 const resData = await API.douyin.downloadUrls(rawText);
                 Toast.show(resData.message || `已启动 ${urls.length} 条链接批量下载`, 'success');
@@ -711,7 +701,7 @@ const DyParsePage = {
             if (progressCard) progressCard.style.display = 'block';
             this.updateStatusView({ task_type: 'batch', status: 'running', total: 1, downloaded_count: 0 });
             if (logContainer) {
-                logContainer.innerHTML = `<div style="margin-bottom: 4px; color: var(--primary);">[${new Date().toLocaleTimeString()}] ⚡ 正在解析并下载...</div>`;
+                logContainer.innerHTML = `<div style="margin-bottom: 4px; color: var(--primary);">[${new Date().toLocaleTimeString()}] 正在解析并下载...</div>`;
             }
 
             const resData = await API.douyin.downloadSingle(singleUrl);
@@ -726,12 +716,12 @@ const DyParsePage = {
             const safeTitle = this.escapeHtml(resData.title || '作品');
             const actionsHtml = savedPath
                 ? `<div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
-                       <button class="btn btn-primary btn-sm" onclick="App.previewMedia(${JSON.stringify(savedPath).replace(/"/g, '&quot;')}, ${JSON.stringify(resData.title || '作品').replace(/"/g, '&quot;')})">▶️ 在线播放 / 预览</button>
-                       <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${JSON.stringify(savedPath).replace(/"/g, '&quot;')})">⬇️ 下载到本机</button>
+                       <button class="btn btn-primary btn-sm" onclick="App.previewMedia(${JSON.stringify(savedPath).replace(/"/g, '&quot;')}, ${JSON.stringify(resData.title || '作品').replace(/"/g, '&quot;')})">在线播放 / 预览</button>
+                       <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${JSON.stringify(savedPath).replace(/"/g, '&quot;')})">下载到本机</button>
                    </div>`
                 : '';
             if (logContainer) {
-                logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #10b981;">[${new Date().toLocaleTimeString()}] ✅ 下载完成: ${safeTitle}${actionsHtml}</div>`;
+                logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #10b981;">[${new Date().toLocaleTimeString()}] 下载完成: ${safeTitle}${actionsHtml}</div>`;
             }
             const bar = document.getElementById('dy-progress-bar');
             const pct = document.getElementById('dy-progress-text');
@@ -744,12 +734,12 @@ const DyParsePage = {
             }
         } catch (err) {
             if (logContainer) {
-                logContainer.innerHTML += `<div style="margin-bottom: 4px; color: var(--error);">[${new Date().toLocaleTimeString()}] ❌ 失败: ${this.escapeHtml(err.message || String(err))}</div>`;
+                logContainer.innerHTML += `<div style="margin-bottom: 4px; color: var(--error);">[${new Date().toLocaleTimeString()}] 失败: ${this.escapeHtml(err.message || String(err))}</div>`;
             }
         } finally {
             if (quickBtn) {
                 quickBtn.disabled = false;
-                quickBtn.textContent = '⚡ 一键下载';
+                quickBtn.textContent = '一键下载';
             }
         }
     },
@@ -803,10 +793,10 @@ const DyParsePage = {
         }
         
         const timestamp = new Date().toLocaleTimeString();
-        logContainer.innerHTML = `<div style="margin-bottom: 4px; color: var(--color-primary);">[${timestamp}] 🚀 正在启动任务...</div>`;
+        logContainer.innerHTML = `<div style="margin-bottom: 4px; color: var(--color-primary);">[${timestamp}] 正在启动任务...</div>`;
 
         try {
-            // A. 如果单选了「🔴 录制直播」：调用直播下载并立即切换为录制 HUD
+            // A. 如果单选了「录制直播」：调用直播下载并立即切换为录制 HUD
             if (data.type === 'live' && isLiveSelected) {
                 const qualitySelect = document.getElementById('dy-live-quality-select');
                 const quality = qualitySelect ? qualitySelect.value : '';
@@ -871,11 +861,11 @@ const DyParsePage = {
                     const safeTitle = this.escapeHtml(resData.title || '作品');
                     const actionsHtml = savedPath
                         ? `<div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
-                               <button class="btn btn-primary btn-sm" onclick="App.previewMedia(${JSON.stringify(savedPath).replace(/"/g, '&quot;')}, ${JSON.stringify(resData.title || '作品').replace(/"/g, '&quot;')})">▶️ 在线播放 / 预览</button>
-                               <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${JSON.stringify(savedPath).replace(/"/g, '&quot;')})">⬇️ 下载到本机</button>
+                               <button class="btn btn-primary btn-sm" onclick="App.previewMedia(${JSON.stringify(savedPath).replace(/"/g, '&quot;')}, ${JSON.stringify(resData.title || '作品').replace(/"/g, '&quot;')})">在线播放 / 预览</button>
+                               <button class="btn btn-secondary btn-sm" onclick="App.triggerFileDownload(${JSON.stringify(savedPath).replace(/"/g, '&quot;')})">下载到本机</button>
                            </div>`
                         : '';
-                    logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #10b981;">[${finishTime}] ✅ 下载完成: ${safeTitle}${actionsHtml}</div>`;
+                    logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #10b981;">[${finishTime}] 下载完成: ${safeTitle}${actionsHtml}</div>`;
                     document.getElementById('dy-progress-bar').style.width = '100%';
                     document.getElementById('dy-progress-text').textContent = '100%';
                     Toast.show(`下载完成: ${resData.title}`, 'success');
@@ -886,7 +876,7 @@ const DyParsePage = {
         } catch (err) {
             Toast.show(err.message, 'error');
             const errorTime = new Date().toLocaleTimeString();
-            logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #ef4444;">[${errorTime}] ❌ 任务启动失败: ${err.message}</div>`;
+            logContainer.innerHTML += `<div style="margin-bottom: 4px; color: #ef4444;">[${errorTime}] 任务启动失败: ${err.message}</div>`;
             this.updateStatusView({ status: 'idle' });
             this.updateDownloadBtnLabel(false, false);
             const hud = document.getElementById('dy-live-recording-hud');
@@ -1000,16 +990,13 @@ const DyParsePage = {
                     });
                     const data = await res.json();
                     if (data.error) throw new Error(data.error);
-                    Toast.show(`✅ 评论导出成功！共保存 ${data.count} 条评论至 ${data.file_path}`, 'success');
+                    Toast.show(`评论导出成功，共保存 ${data.count} 条评论至 ${data.file_path}`, 'success');
                 } catch (err) {
                     Toast.show(`导出评论失败: ${err.message}`, 'error');
                 } finally {
                     if (commentsBtn) {
                         commentsBtn.disabled = false;
-                        commentsBtn.innerHTML = `
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                            <span>下载评论</span>
-                        `;
+                        commentsBtn.innerHTML = '<span>下载评论</span>';
                     }
                 }
             }

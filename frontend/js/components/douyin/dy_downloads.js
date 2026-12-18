@@ -11,28 +11,17 @@ const DyDownloadsPage = {
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div>
                         <h2 class="page-title">下载历史</h2>
-                        <p class="page-description">查看已下载的抖音视频和图集历史记录</p>
+                        <p class="page-description">按作者分组查看、播放与打包下载</p>
                     </div>
                     <div class="btn-group" style="display: flex; gap: 8px;">
                         <button class="btn btn-secondary" onclick="DyDownloadsPage.openFolder()">
-                            <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px;">
-                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                            打开下载文件夹
+                            文件管理
                         </button>
                         <button class="btn btn-secondary" onclick="DyDownloadsPage.refresh()">
-                            <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px;">
-                                <polyline points="23 4 23 10 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
                             刷新
                         </button>
                         <button class="btn btn-error" onclick="DyDownloadsPage.clearHistory()">
-                            <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; margin-right: 6px; color: var(--error);">
-                                <polyline points="3 6 5 6 21 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                            清空历史
+                            清空
                         </button>
                     </div>
                 </div>
@@ -65,13 +54,7 @@ const DyDownloadsPage = {
                             </div>
                         </div>
                         <div style="display: flex; gap: 8px; align-items: center;">
-                            <div style="position: relative;">
-                                <svg viewBox="0 0 24 24" fill="none" style="width: 16px; height: 16px; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted);">
-                                    <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
-                                    <line x1="21" y1="21" x2="16.65" y2="16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                                </svg>
-                                <input type="text" id="dy-dl-search" class="form-input" placeholder="搜索作者" oninput="DyDownloadsPage.onSearch(this.value)" style="padding-left: 32px; width: 180px; height: 36px; font-size: 0.85rem;">
-                            </div>
+                            <input type="text" id="dy-dl-search" class="form-input" placeholder="搜索作者" oninput="DyDownloadsPage.onSearch(this.value)" style="padding-left: 12px; width: 180px; height: 36px; font-size: 0.85rem;">
                         </div>
                     </div>
                 </div>
@@ -84,15 +67,8 @@ const DyDownloadsPage = {
 
                 <!-- 空状态 -->
                 <div id="dy-downloads-empty" style="display: none; text-align: center; padding: var(--spacing-2xl);">
-                    <div style="width: 64px; height: 64px; margin: 0 auto var(--spacing-md); background: rgba(254, 44, 85, 0.1); border-radius: 20px; display: flex; align-items: center; justify-content: center;">
-                        <svg viewBox="0 0 24 24" fill="none" style="width: 32px; height: 32px; color: var(--primary);">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                    </div>
-                    <p style="font-size: 1.1rem; margin-bottom: 8px;">暂无下载历史记录</p>
-                    <p style="color: var(--text-muted);">您可以在推荐视频、解析链接或用户主页中下载视频</p>
+                    <p style="font-size: 1.05rem; font-weight: 600; margin-bottom: 8px;">暂无下载历史记录</p>
+                    <p style="color: var(--text-muted);">在「解析下载」或「作者主页」下载内容后会显示在这里</p>
                 </div>
 
                 <!-- 来源分组列表 -->
@@ -287,14 +263,6 @@ const DyDownloadsPage = {
                      onmouseenter="this.style.boxShadow='0 4px 20px rgba(0,0,0,0.08)'" 
                      onmouseleave="this.style.boxShadow=''">
                     <div style="display: flex; align-items: center; gap: var(--spacing-md); padding: 0;">
-                        <!-- 来源图标 -->
-                        <div style="width: 44px; height: 44px; border-radius: 50%; background: rgba(254, 44, 85, 0.08); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                            <svg viewBox="0 0 24 24" fill="none" style="width: 22px; height: 22px; color: var(--primary);">
-                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                <circle cx="12" cy="7" r="4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                        </div>
-
                         <!-- 来源信息 -->
                         <div style="flex: 1; min-width: 0;">
                             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
@@ -303,7 +271,7 @@ const DyDownloadsPage = {
                             </div>
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <span style="cursor: pointer; color: var(--primary); font-size: 0.82rem; font-weight: 500;" onclick="DyDownloadsPage.toggleExpand(${this.jsArg(key)})">
-                                    查看该来源下载的 ${itemCount} 件作品 →
+                                    查看该来源下载的 ${itemCount} 件作品
                                 </span>
                             </div>
                         </div>
@@ -315,20 +283,14 @@ const DyDownloadsPage = {
 
                         <!-- 操作按钮 -->
                         <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                            <button class="btn btn-primary btn-sm" onclick="DyDownloadsPage.downloadSourceZip(${this.jsArg(key)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;" title="将该来源下全部作品打包为 ZIP 下载到本机">
-                                📦 打包下载
+                            <button class="btn btn-primary btn-sm" onclick="DyDownloadsPage.downloadSourceZip(${this.jsArg(key)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;" title="打包下载该作者全部作品">
+                                打包
                             </button>
                             <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openSourceFolder(${this.jsArg(key)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;">
-                                <svg viewBox="0 0 24 24" fill="none" style="width: 14px; height: 14px; margin-right: 4px; display: inline-block; vertical-align: text-bottom;">
-                                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                                打开目录
+                                目录
                             </button>
                             <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.toggleExpand(${this.jsArg(key)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;">
-                                <svg viewBox="0 0 24 24" fill="none" style="width: 14px; height: 14px; margin-right: 4px; display: inline-block; vertical-align: text-bottom;">
-                                    <polyline points="${isExpanded ? '18 15 12 9 6 15' : '6 9 12 15 18 9'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                                查看详情
+                                ${isExpanded ? '收起' : '展开'}
                             </button>
                         </div>
                     </div>
@@ -389,16 +351,16 @@ const DyDownloadsPage = {
                                         </td>
                                         <td style="padding: 10px var(--spacing-md); text-align: right; white-space: nowrap;">
                                             <button class="btn btn-primary btn-sm" onclick="DyDownloadsPage.previewItem('${itemIndex}')" style="padding: 3px 10px; font-size: 0.8rem; margin-right: 4px;">
-                                                ${isComment ? '查看' : (isVideo ? '▶️ 播放' : '🖼️ 预览')}
+                                                ${isComment ? '查看' : (isVideo ? '播放' : '预览')}
                                             </button>
                                             <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.downloadItem('${itemIndex}')" style="padding: 3px 10px; font-size: 0.8rem; margin-right: 4px;" title="通过浏览器下载到当前电脑">
-                                                ⬇️ 下载
+                                                下载
                                             </button>
                                             <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openParent('${itemIndex}')" style="padding: 3px 8px; font-size: 0.8rem; margin-right: 4px;" title="查看/打开文件所在目录">
-                                                📂
+                                                目录
                                             </button>
-                                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.deleteItem('${itemIndex}')" title="删除此记录" style="padding: 3px 6px; font-size: 0.78rem; color: var(--text-muted);" onmouseenter="this.style.color='#f5576c'" onmouseleave="this.style.color='var(--text-muted)'">
-                                                ✕
+                                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.deleteItem('${itemIndex}')" title="删除此记录" style="padding: 3px 8px; font-size: 0.8rem; color: var(--text-muted);" onmouseenter="this.style.color='#f5576c'" onmouseleave="this.style.color='var(--text-muted)'">
+                                                删除
                                             </button>
                                         </td>
                                     </tr>

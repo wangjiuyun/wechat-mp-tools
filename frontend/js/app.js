@@ -142,10 +142,10 @@ const App = {
             }
 
             Modal.open({
-                title: '🎬 ' + this.esc(title || info.name || '媒体预览'),
+                title: this.esc(title || info.name || '媒体预览'),
                 content: bodyHtml,
                 footer: `
-                    <a class="btn btn-primary" href="${downloadUrl}" download style="text-decoration: none;">⬇️ 下载到本机</a>
+                    <a class="btn btn-primary" href="${downloadUrl}" download style="text-decoration: none;">下载到本机</a>
                     <button class="btn btn-secondary" onclick="Modal.close()">关闭</button>
                 `,
             });

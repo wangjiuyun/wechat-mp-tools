@@ -35,10 +35,10 @@ const DyCommentDialog = {
         modal.innerHTML = `
             <div class="modal-content card" style="max-width: 480px; width: 90%; margin: auto; padding: 24px; border-radius: 16px; border: 1px solid var(--border-color); background: var(--bg-secondary); box-shadow: var(--shadow-lg); animation: scaleIn 0.2s ease;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                    <div style="font-size: 1.15rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 8px;">
-                        <span style="color: var(--primary);">💬</span> 导出视频评论
+                    <div style="font-size: 1.15rem; font-weight: 700; color: #ffffff;">
+                        导出视频评论
                     </div>
-                    <button onclick="DyCommentDialog.close()" style="background: none; border: none; font-size: 1.2rem; color: var(--text-muted); cursor: pointer; padding: 4px;" onmouseenter="this.style.color='#fff'" onmouseleave="this.style.color='var(--text-muted)'">✕</button>
+                    <button onclick="DyCommentDialog.close()" style="background: none; border: none; font-size: 0.88rem; color: var(--text-muted); cursor: pointer; padding: 4px 8px;" onmouseenter="this.style.color='#fff'" onmouseleave="this.style.color='var(--text-muted)'">关闭</button>
                 </div>
 
                 <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 18px; padding: 10px 12px; background: rgba(255,255,255,0.04); border-radius: 8px; border: 1px solid var(--border-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
@@ -66,7 +66,7 @@ const DyCommentDialog = {
                         <span>抓取楼中楼回复（二级评论）</span>
                     </label>
                     <p style="margin: 4px 0 0 24px; font-size: 0.75rem; color: var(--text-muted); line-height: 1.4;">
-                        💡 提示：二级评论耗时较长，若只需主热评建议关闭，速度提升 80% 以上并避免风控。
+                        提示：二级评论耗时较长，若只需主热评建议关闭，速度提升 80% 以上并避免风控。
                     </p>
                 </div>
 

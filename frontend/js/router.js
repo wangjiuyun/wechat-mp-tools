@@ -96,22 +96,17 @@ const Router = {
                     newPromptEl.id = 'dy-login-prompt-page';
                     newPromptEl.className = 'route-page';
                     newPromptEl.innerHTML = `
-                        <div class="empty-state animate-fade-in" style="padding: 80px 24px; text-align: center; max-width: 520px; margin: 60px auto; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border-color); box-shadow: var(--shadow-lg);">
-                            <div class="empty-state-icon" style="color: var(--warning); margin-bottom: 24px;">
-                                <svg viewBox="0 0 24 24" fill="none" width="80" height="80" style="display: inline-block;">
-                                    <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 5C13.66 5 15 6.34 15 8C15 9.66 13.66 11 12 11C10.34 11 9 9.66 9 8C9 6.34 10.34 5 12 5ZM12 19.2C9.5 19.2 7.29 17.92 6 15.98C6.03 13.99 10 12.9 12 12.9C13.99 12.9 17.97 13.99 18 15.98C16.71 17.92 14.5 19.2 12 19.2Z" fill="currentColor"/>
-                                </svg>
-                            </div>
-                            <h3 class="empty-state-title" style="font-size: 1.5rem; font-weight: 700; margin-bottom: 12px; color: var(--text-primary);">该页面需要登录抖音账号</h3>
-                            <p class="empty-state-desc" style="color: var(--text-secondary); margin-bottom: 32px; font-size: 0.95rem; line-height: 1.6;">
-                                查看用户主页与批量下载作品需要有效登录凭证。<br>请先前往“扫码登录”配置 Cookie，或直接使用“解析下载”。
+                        <div class="empty-state animate-fade-in" style="padding: 64px 24px; text-align: center; max-width: 520px; margin: 60px auto; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border-color); box-shadow: var(--shadow-lg);">
+                            <h3 class="empty-state-title" style="font-size: 1.4rem; font-weight: 700; margin-bottom: 12px; color: var(--text-primary);">该页面需要登录抖音账号</h3>
+                            <p class="empty-state-desc" style="color: var(--text-secondary); margin-bottom: 28px; font-size: 0.95rem; line-height: 1.6;">
+                                查看作者主页与批量下载作品需要有效登录凭证。<br>请先前往“账号登录”配置 Cookie，或直接使用“解析下载”。
                             </p>
                             <div style="display: flex; gap: 12px; justify-content: center;">
                                 <button class="btn btn-primary" onclick="Router.navigate('dy_login')" style="padding: 10px 24px; border-radius: 8px; font-weight: 500;">
-                                    🔑 扫码登录
+                                    账号登录
                                 </button>
                                 <button class="btn btn-secondary" onclick="Router.navigate('dy_parse')" style="padding: 10px 24px; border-radius: 8px; font-weight: 500;">
-                                    🔗 解析下载
+                                    解析下载
                                 </button>
                             </div>
                         </div>
@@ -181,7 +176,7 @@ const Router = {
             console.error('Routing load error:', err);
             pageEl.innerHTML = `
                 <div style="text-align: center; padding: 40px; color: var(--error);">
-                    <h3>❌ 页面加载失败</h3>
+                    <h3>页面加载失败</h3>
                     <p style="margin-top: var(--spacing-sm); color: var(--text-muted);">${err.message || err}</p>
                     <button class="btn btn-primary" onclick="Router.handleRouting()" style="margin-top: var(--spacing-md);">重新加载</button>
                 </div>
