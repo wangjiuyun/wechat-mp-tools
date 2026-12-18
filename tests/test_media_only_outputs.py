@@ -10,7 +10,7 @@ from urllib.request import urlopen
 import pytest
 
 from backend import config, media_output
-from backend.douyin_locations import lookup_locations
+from backend.douyin.locations import lookup_locations
 
 
 @pytest.fixture

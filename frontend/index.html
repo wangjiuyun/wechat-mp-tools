@@ -51,6 +51,12 @@
                         </span>
                         <span class="nav-label">下载历史</span>
                     </a>
+                    <a href="#dy_files" class="nav-item" data-page="dy_files" id="nav-dy_files">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" fill="none"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span>
+                        <span class="nav-label">文件管理</span>
+                    </a>
                     <a href="#dy_login" class="nav-item" data-page="dy_login" id="nav-dy_login">
                         <span class="nav-icon">
                             <svg viewBox="0 0 24 24" fill="none"><path d="M15 3H19C20.1 3 21 3.9 21 5V19C21 20.1 20.1 21 19 21H15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="10,17 15,12 10,7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="15" y1="12" x2="3" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -103,7 +109,8 @@
         <div class="modal-dialog" id="modal-dialog"></div>
     </div>
 
-    <!-- JS 基础模块 -->
+    <!-- 前端分离配置 & JS 基础模块 -->
+    <script src="/config.js"></script>
     <script src="/js/utils/toast.js"></script>
     <script src="/js/utils/modal.js"></script>
     <script src="/js/api.js"></script>
@@ -116,6 +123,7 @@
     <script src="/js/components/douyin/dy_user.js"></script>
     <script src="/js/components/douyin/dy_parse.js"></script>
     <script src="/js/components/douyin/dy_downloads.js"></script>
+    <script src="/js/components/douyin/dy_files.js"></script>
 
     <script src="/js/utils/download_links.js"></script>
     <script src="/js/components/link_workspace.js"></script>

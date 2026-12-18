@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from backend.douyin_rules import RuleError, content_kind, normalize_rules, select_items
+from backend.douyin.rules import RuleError, content_kind, normalize_rules, select_items
 from backend.media_output import (receipt_path, allocate_media_path, media_item_lock,
                                   known_media_paths, finish_media, publication_stamp)
 

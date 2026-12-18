@@ -16,19 +16,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 @pytest.fixture
 def local_app(tmp_path, monkeypatch):
     monkeypatch.setenv('WECHAT_MP_TOOLS_DATA_ROOT', str(tmp_path))
-    from backend import douyin
-    from backend import douyin_locations
+    from backend.douyin import engine as douyin, state as dy_state, routes as dy_routes, downloader as dy_downloader
+    from backend.douyin import locations as douyin_locations
     root = tmp_path / 'data/douyin_downloads'
     root.mkdir(parents=True)
-    monkeypatch.setattr(douyin, 'DOUYIN_DIR', root)
-    monkeypatch.setattr(douyin, 'HISTORY_FILE', tmp_path / 'data/douyin_history.json')
-    monkeypatch.setattr(douyin, 'PROGRESS_FILE', tmp_path / 'data/douyin_progress.json')
-    monkeypatch.setattr(douyin, '_queue_instance', None)
-    monkeypatch.setattr(douyin, 'get_proxies_dict', lambda: {})
-    monkeypatch.setattr(douyin, 'report_proxy_status', lambda *a, **k: None)
-    douyin._task_cancel_event.clear()
+    monkeypatch.setattr(dy_state, 'DOUYIN_DIR', root)
+    monkeypatch.setattr(dy_state, 'HISTORY_FILE', tmp_path / 'data/douyin_history.json')
+    monkeypatch.setattr(dy_state, 'PROGRESS_FILE', tmp_path / 'data/douyin_progress.json')
+    monkeypatch.setattr(dy_routes, '_queue_instance', None)
+    monkeypatch.setattr(dy_downloader, 'get_proxies_dict', lambda: {})
+    monkeypatch.setattr(dy_downloader, 'report_proxy_status', lambda *a, **k: None)
+    dy_state._task_cancel_event.clear()
     app = Flask(__name__)
-    app.register_blueprint(douyin.douyin_bp)
+    app.register_blueprint(dy_routes.douyin_bp)
     opened = []
     monkeypatch.setattr(douyin_locations, 'show_in_file_manager', opened.append)
     return SimpleNamespace(client=app.test_client(), douyin=douyin, root=root, opened=opened,
@@ -158,7 +158,7 @@ def test_outside_path_symlink_and_client_path_are_rejected(local_app,tmp_path):
 
 
 def test_file_manager_arguments_never_use_shell(tmp_path,monkeypatch):
-    from backend import douyin_locations as loc
+    from backend.douyin import locations as loc
     calls=[];monkeypatch.setattr(loc.sys,'platform','darwin')
     monkeypatch.setattr(loc.subprocess,'run',lambda args,**kw:calls.append((args,kw)))
     file=tmp_path/'123456_$(touch pwned).mp4';file.write_bytes(b'x')

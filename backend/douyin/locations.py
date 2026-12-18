@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from backend.config import load_json
-from backend.douyin_queue import atomic_json
+from backend.douyin.queue import atomic_json
 
 POST_ID = re.compile(r"^[0-9]{6,32}$")
 MEDIA_EXTENSIONS = {".mp4", ".mov", ".jpeg", ".jpg", ".png", ".webp", ".heic", ".mp3", ".m4a"}

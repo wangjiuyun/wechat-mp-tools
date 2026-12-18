@@ -4,7 +4,7 @@ const DyQueueUI = {
     controller: null, authors: [], opener: null, logs: new Map(), submitting: false,
     escape(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); },
     async request(url, body, signal) {
-        const response = await fetch('/api/douyin' + url, {method: body === undefined ? 'GET' : 'POST',
+        const response = await fetch(API.url('/api/douyin' + url), {method: body === undefined ? 'GET' : 'POST',
             headers: body === undefined ? {} : {'Content-Type':'application/json'}, body: body === undefined ? undefined : JSON.stringify(body), signal});
         const data = await response.json();
         if (!response.ok || data.error) throw new Error(data.error || '请求失败');
@@ -111,7 +111,7 @@ const DyQueueUI = {
         for (const job of eligible) await this.control(job.id, action);
     },
     async changeMode(mode) { try { await this.request('/queue/mode', {mode}); this.mode = mode; } catch(e) { Toast.show(e.message,'error'); } },
-    async openFolder(path) { try { await this.request('/open-folder', path ? {path} : {}); } catch(e) { Toast.show(e.message,'error'); } },
+    async openFolder(path) { try { const res = await this.request('/open-folder', path ? {path} : {}); if (typeof App === 'undefined' || !App.openWebFileManager(res)) Toast.show(res.message || '已打开目录', 'success'); } catch(e) { Toast.show(e.message,'error'); } },
     async fetchLogs(id) {
         const row = document.getElementById('dyq-job-' + id);
         if (!row || !row.querySelector('details').open) return;

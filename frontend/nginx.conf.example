@@ -1,0 +1,34 @@
+# 前端独立部署 Nginx 配置示例
+#
+# 部署方式：
+# 1. 后端以纯 API 模式运行：SERVE_FRONTEND=0 python3 app.py --host 0.0.0.0 --port 5200
+#    （或直接复用 Docker 后端 8040 端口）
+# 2. 将 frontend/ 目录放到 /var/www/douyin-frontend
+# 3. 使用以下 Nginx 配置（既支持同域反代 /api，也支持直接修改 frontend/config.js 跨域直连后端）
+
+server {
+    listen 80;
+    server_name _;
+
+    root /var/www/douyin-frontend;
+    index index.html;
+
+    # 静态前端 SPA 路由
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 可选：反向代理后端 API 与视频流（若走此反代，frontend/config.js 保持空字符串即可）
+    location /api/ {
+        proxy_pass http://127.0.0.1:8040;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;          # 视频流播放与大文件 ZIP 下载不缓冲
+        proxy_read_timeout 600s;
+    }
+
+    location = /healthz {
+        proxy_pass http://127.0.0.1:8040/healthz;
+    }
+}

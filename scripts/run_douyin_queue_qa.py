@@ -25,8 +25,8 @@ os.environ['WECHAT_MP_TOOLS_DATA_ROOT'] = str(root)
 repo = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(repo))
 from flask import Flask, jsonify, request, send_from_directory
-from backend import douyin
-from backend.douyin_queue import DownloadQueue, ProfileRunner
+from backend.douyin import engine as douyin
+from backend.douyin.queue import DownloadQueue, ProfileRunner
 
 parse_media = douyin.DouyinClient.parse_media_info
 NOW = time.time()

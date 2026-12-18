@@ -1,19 +1,41 @@
 /**
- * API 调用封装
- * 统一处理请求、错误和 loading 状态
+ * 统一 API 网关与调用封装
+ * - 支持前后端同源部署（baseUrl=''）与前后端分离部署（baseUrl='http://host:8040'）
+ * - 统一处理规范响应、错误提示、文件流 URL 拼接与偏好写入屏障
  */
 const API = {
-    baseUrl: '',
+    get baseUrl() {
+        return ((window.APP_CONFIG && window.APP_CONFIG.API_BASE_URL) || '').replace(/\/+$/, '');
+    },
 
-    async request(url, options = {}) {
+    setBaseUrl(url) {
+        const cleaned = String(url || '').trim().replace(/\/+$/, '');
+        if (!window.APP_CONFIG) window.APP_CONFIG = {};
+        window.APP_CONFIG.API_BASE_URL = cleaned;
+        try {
+            if (cleaned) localStorage.setItem('douyin_api_base', cleaned);
+            else localStorage.removeItem('douyin_api_base');
+        } catch (_) {}
+    },
+
+    /** 将相对 /api/... 路径解析为完整请求地址（供 fetch、video/img src、下载链接统一使用） */
+    url(path) {
+        if (!path) return '';
+        if (/^https?:\/\//i.test(path)) return path;
+        const normalized = path.startsWith('/') ? path : '/' + path;
+        return `${this.baseUrl}${normalized}`;
+    },
+
+    async request(path, options = {}) {
         const { method = 'GET', body = null, showError = true } = options;
-        if (method === 'POST' && /^\/api\/douyin\/.*(download|queue)/.test(url) && typeof LinkWorkspace !== 'undefined') {
+        if (method === 'POST' && /^\/api\/douyin\/.*(download|queue)/.test(path) && typeof LinkWorkspace !== 'undefined') {
             await LinkWorkspace.preferenceWrite;
         }
 
         const fetchOptions = {
             method,
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
         };
 
         if (body) {
@@ -21,7 +43,7 @@ const API = {
         }
 
         try {
-            const resp = await fetch(`${this.baseUrl}${url}`, fetchOptions);
+            const resp = await fetch(this.url(path), fetchOptions);
             const text = await resp.text();
             let data = {};
             let isJson = true;
@@ -32,7 +54,7 @@ const API = {
                 data = { error: `服务响应解析失败 (HTTP ${resp.status})` };
             }
 
-            if (!resp.ok || !isJson) {
+            if (!resp.ok || !isJson || data.ok === false) {
                 const errMsg = data.error || data.message || `HTTP ${resp.status}`;
                 if (showError) Toast.error(errMsg);
                 const error = new Error(errMsg);
@@ -45,25 +67,30 @@ const API = {
             return data;
         } catch (err) {
             if (err.name === 'TypeError' && err.message.includes('fetch')) {
-                if (showError) Toast.error('网络连接失败，请检查服务是否运行');
+                if (showError) Toast.error('网络连接失败，请检查后端服务地址是否可达');
             }
             throw err;
         }
     },
 
-    get(url, opts) {
-        return this.request(url, { method: 'GET', ...opts });
+    get(path, opts) {
+        return this.request(path, { method: 'GET', ...opts });
     },
 
-    post(url, body, opts) {
-        return this.request(url, { method: 'POST', body, ...opts });
+    post(path, body, opts) {
+        return this.request(path, { method: 'POST', body, ...opts });
     },
 
-    delete(url, opts) {
-        return this.request(url, { method: 'DELETE', ...opts });
+    delete(path, opts) {
+        return this.request(path, { method: 'DELETE', ...opts });
     },
 
-    // ── Settings API ─────────────────────────────────
+    // ── System & Settings API ────────────────────────
+    system: {
+        health() { return API.get('/healthz', { showError: false }); },
+        info() { return API.get('/api/system/info', { showError: false }); },
+    },
+
     settings: {
         get() { return API.get('/api/settings'); },
         save(settings) { return API.post('/api/settings', settings); },
@@ -86,16 +113,22 @@ const API = {
         progress() { return API.get('/api/douyin/progress', { showError: false }); },
         getHistory() { return API.get('/api/douyin/history'); },
         clearHistory() { return API.delete('/api/douyin/history'); },
-        openFolder() { return API.post('/api/douyin/open-folder'); },
+        openFolder(path = '') { return API.post('/api/douyin/open-folder', path ? { path } : {}); },
         openFile(path) { return API.post('/api/douyin/open-file', { path }); },
         openParent(path) { return API.post('/api/douyin/open-parent', { path }); },
         fileInfo(path) { return API.get('/api/douyin/file-info?path=' + encodeURIComponent(path)); },
         fileUrl(path, download = false) {
-            return '/api/douyin/file?path=' + encodeURIComponent(path) + (download ? '&download=1' : '');
+            return API.url('/api/douyin/file?path=' + encodeURIComponent(path) + (download ? '&download=1' : ''));
         },
         storageStats() { return API.get('/api/douyin/storage-stats', { showError: false }); },
         sourceZipUrl(source) {
-            return '/api/douyin/download-source-zip?source=' + encodeURIComponent(source);
+            return API.url('/api/douyin/download-source-zip?source=' + encodeURIComponent(source));
+        },
+        listFiles(dir = '') {
+            return API.get('/api/douyin/files' + (dir ? '?dir=' + encodeURIComponent(dir) : ''));
+        },
+        deleteFile(path) {
+            return API.post('/api/douyin/files/delete', { path });
         },
     },
 };

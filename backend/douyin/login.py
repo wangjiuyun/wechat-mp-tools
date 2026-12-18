@@ -8,6 +8,7 @@
 
 import base64
 import json
+import logging
 import queue
 import re
 import threading
@@ -18,6 +19,7 @@ from playwright.sync_api import sync_playwright
 from backend.config import DATA_DIR, get_settings, save_settings
 from backend.runtime import launch_persistent_context
 
+logger = logging.getLogger("douyin.auth")
 douyin_login_bp = Blueprint("douyin_login", __name__, url_prefix="/api/douyin-auth")
 
 LOGIN_MARKER_KEYS = {"sessionid", "sessionid_ss", "sid_guard", "uid_tt"}
@@ -163,7 +165,7 @@ def validate_douyin_cached(cookie_str: str) -> dict | None:
         return fallback_info
 
     except ValueError as ve:
-        print(f"Douyin Cookie verified as invalid: {ve}")
+        logger.warning("Douyin Cookie verified as invalid: %s", ve)
         with _douyin_cache_lock:
             _douyin_cache["cookie"] = cookie_str
             _douyin_cache["valid"] = False
@@ -172,7 +174,7 @@ def validate_douyin_cached(cookie_str: str) -> dict | None:
         return None
 
     except Exception as e:
-        print(f"Network error verifying Douyin Cookie (ignored to avoid false logout): {e}")
+        logger.warning("Network error verifying Douyin Cookie (ignored to avoid false logout): %s", e)
         with _douyin_cache_lock:
             if _douyin_cache["cookie"] == cookie_str and _douyin_cache["valid"]:
                 _douyin_cache["last_check"] = now

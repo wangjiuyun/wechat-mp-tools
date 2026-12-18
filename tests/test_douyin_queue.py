@@ -12,8 +12,8 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from backend.douyin_rules import RuleError, normalize_rules, select_items
-from backend.douyin_queue import DownloadQueue, ProfileRunner, JobContext, Interrupted, stream_transfer
+from backend.douyin.rules import RuleError, normalize_rules, select_items
+from backend.douyin.queue import DownloadQueue, ProfileRunner, JobContext, Interrupted, stream_transfer
 
 NOW = 1800000000
 
@@ -246,7 +246,7 @@ def test_refresh_expired_manifest_preserves_selected_id(tmp_path):
 @pytest.mark.parametrize('images',[None,[{'url_list':['image-url']},{}],[{'url_list':['image-url'],'video':{'play_addr':{'url_list':[]}}}]])
 def test_incomplete_image_components_refresh_once_then_fail(tmp_path,monkeypatch,images):
     monkeypatch.setenv('WECHAT_MP_TOOLS_DATA_ROOT',str(tmp_path))
-    from backend.douyin import DouyinClient
+    from backend.douyin.engine import DouyinClient
     item=post(1);item.pop('video');item['aweme_type']=68
     if images is not None:item['images']=images
     client=Client({0:([item],0,False)});refreshes=[]
@@ -262,7 +262,7 @@ def test_incomplete_image_components_refresh_once_then_fail(tmp_path,monkeypatch
 
 def test_image_detail_repairs_missing_components_without_index_shift(tmp_path,monkeypatch):
     monkeypatch.setenv('WECHAT_MP_TOOLS_DATA_ROOT',str(tmp_path))
-    from backend.douyin import DouyinClient
+    from backend.douyin.engine import DouyinClient
     item=post(1);item['images']=[{'url_list':['image-one']},{'video':{}}]
     repaired=copy.deepcopy(item)
     repaired['images'][1]={'url_list':['image-two'],'video':{'play_addr':{'url_list':['live-two']}}}
@@ -383,7 +383,7 @@ def test_runtime_override_is_absolute_and_keeps_resources(tmp_path):
 
 def test_client_rejects_missing_page_fields(tmp_path,monkeypatch):
     monkeypatch.setenv('WECHAT_MP_TOOLS_DATA_ROOT',str(tmp_path))
-    from backend import douyin
+    from backend.douyin import engine as douyin
     client=object.__new__(douyin.DouyinClient);client.session=SimpleNamespace(headers={})
     for data in ({'status_code':0},{'status_code':0,'aweme_list':[]},{'status_code':0,'aweme_list':[],'has_more':2}):
         client.api_get=lambda *a,**kw:data
@@ -394,27 +394,27 @@ def test_client_rejects_missing_page_fields(tmp_path,monkeypatch):
 
 def test_legacy_guard_and_enqueue_during_legacy(tmp_path,monkeypatch):
     monkeypatch.setenv('WECHAT_MP_TOOLS_DATA_ROOT',str(tmp_path))
-    from backend import douyin
+    from backend.douyin import routes as dy_routes, state as dy_state
     from flask import Flask
     queue=DownloadQueue(tmp_path/'queue',lambda ctx:None,autostart=False)
-    monkeypatch.setattr(douyin,'_queue_instance',queue)
-    app=Flask(__name__);app.register_blueprint(douyin.douyin_bp);http=app.test_client()
+    monkeypatch.setattr(dy_routes,'_queue_instance',queue)
+    app=Flask(__name__);app.register_blueprint(dy_routes.douyin_bp);http=app.test_client()
     response=http.post('/api/douyin/queue',json={'authors':[{'sec_uid':'author_a'}]})
     job=response.json['added'][0];queue.running[job]=object()
     assert http.post('/api/douyin/download-single',json={'url':'https://example.invalid'}).status_code==409
     queue.running.clear()
-    monkeypatch.setitem(douyin._task_state,'status','running')
+    monkeypatch.setitem(dy_state._task_state,'status','running')
     assert http.post('/api/douyin/download-user',json={'sec_uid':'author_b','types':['post']}).status_code==200
     assert http.delete('/api/douyin/history').status_code==409
 
 
 def test_queue_routes_reject_non_object_json(tmp_path,monkeypatch):
     monkeypatch.setenv('WECHAT_MP_TOOLS_DATA_ROOT',str(tmp_path))
-    from backend import douyin
+    from backend.douyin import routes as dy_routes
     from flask import Flask
     queue=DownloadQueue(tmp_path/'queue',lambda ctx:None,autostart=False)
-    monkeypatch.setattr(douyin,'_queue_instance',queue)
-    app=Flask(__name__);app.register_blueprint(douyin.douyin_bp);http=app.test_client()
+    monkeypatch.setattr(dy_routes,'_queue_instance',queue)
+    app=Flask(__name__);app.register_blueprint(dy_routes.douyin_bp);http=app.test_client()
     for endpoint in ('queue','queue/mode','download-user','download-profile'):
         for body in ([],['post'],'invalid',False):
             response=http.post('/api/douyin/'+endpoint,json=body)

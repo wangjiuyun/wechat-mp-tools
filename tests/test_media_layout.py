@@ -238,7 +238,7 @@ def test_channels_midstream_cancel_and_retry_reuses_name(monkeypatch, settings):
 @pytest.mark.parametrize("folders", [False, True])
 def test_queue_layout_timestamp_and_flat_receipt_lookup(tmp_path, settings, folders):
     from test_douyin_queue import profile_queue, Client, post
-    from backend.douyin_locations import lookup_locations
+    from backend.douyin.locations import lookup_locations
     item = post(7300000000000000001); item["create_time"] = PUBLISHED
     calls = []
     def transfer(url, path, ctx): calls.append(path); path.write_bytes(b"queue-media")

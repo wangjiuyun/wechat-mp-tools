@@ -54,13 +54,60 @@ const SettingsPage = {
                     <button class="btn btn-secondary" id="btn-reset-settings">↺ 恢复默认</button>
                 </div>
             </div>
+
+            <div class="card" style="margin-top: var(--spacing-lg);">
+                <div class="card-header">
+                    <span class="card-title">🌐 前后端分离连接配置（可选）</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">后端 API 地址</label>
+                    <div style="display: flex; gap: 8px;">
+                        <input type="url" class="form-input" id="setting-api-base" placeholder="同源部署留空；分离部署如 http://192.168.1.10:8040" style="flex: 1;" />
+                        <button class="btn btn-secondary" id="btn-test-api-base">🔌 测试连接</button>
+                        <button class="btn btn-primary" id="btn-save-api-base">应用地址</button>
+                    </div>
+                    <div class="form-hint" id="setting-api-base-hint">保存在当前浏览器本地，清空并应用即恢复为同源模式。</div>
+                </div>
+            </div>
         `;
     },
 
     async init() {
         document.getElementById('btn-save-settings')?.addEventListener('click', () => this.save());
         document.getElementById('btn-reset-settings')?.addEventListener('click', () => this.reset());
+        document.getElementById('btn-save-api-base')?.addEventListener('click', () => this.saveApiBase());
+        document.getElementById('btn-test-api-base')?.addEventListener('click', () => this.testApiBase());
+        const baseInput = document.getElementById('setting-api-base');
+        if (baseInput) baseInput.value = API.baseUrl || '';
         await this.load();
+    },
+
+    async testApiBase() {
+        const val = (document.getElementById('setting-api-base')?.value || '').trim().replace(/\/+$/, '');
+        const hint = document.getElementById('setting-api-base-hint');
+        try {
+            const target = (val || '') + '/api/system/info';
+            const resp = await fetch(target);
+            const data = await resp.json();
+            if (!resp.ok || data.ok === false) throw new Error(data.error || `HTTP ${resp.status}`);
+            const msg = `✅ 连接成功：${data.name || 'douyin-downloader'} v${data.version || '-'}（日志级别: ${data.log_level || 'INFO'}）`;
+            if (hint) hint.textContent = msg;
+            Toast.success(msg);
+        } catch (err) {
+            const msg = '❌ 连接失败：' + (err.message || err);
+            if (hint) hint.textContent = msg;
+            Toast.error(msg);
+        }
+    },
+
+    async saveApiBase() {
+        const val = (document.getElementById('setting-api-base')?.value || '').trim().replace(/\/+$/, '');
+        API.setBaseUrl(val);
+        Toast.success(val ? `已切换后端地址为 ${val}` : '已恢复为同源后端模式');
+        await this.load();
+        if (window.App && typeof App.checkAuthStatus === 'function') {
+            App.checkAuthStatus();
+        }
     },
 
     async load() {

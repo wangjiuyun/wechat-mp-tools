@@ -18,7 +18,7 @@ const App = {
 
     async checkAuthStatus() {
         try {
-            const dyRes = await fetch('/api/douyin-auth/status');
+            const dyRes = await fetch(API.url('/api/douyin-auth/status'));
             const dyText = await dyRes.text();
             let dyData = {};
             try {
@@ -59,6 +59,15 @@ const App = {
         }
     },
 
+    openWebFileManager(res) {
+        if (!res || !res.headless) return false;
+        const params = {};
+        if (res.rel_dir) params.dir = res.rel_dir;
+        if (res.highlight) params.highlight = res.highlight;
+        Router.navigate('dy_files', Object.keys(params).length ? params : undefined);
+        return true;
+    },
+
     triggerFileDownload(path) {
         if (!path) {
             Toast.error('无效的文件路径');
@@ -80,21 +89,26 @@ const App = {
         }
         try {
             const info = await API.douyin.fileInfo(path);
+            const previewUrl = API.url(info.preview_url || '');
+            const downloadUrl = API.url(info.download_url || '');
             let bodyHtml = '';
             if (info.kind === 'video') {
                 bodyHtml = `
                     <div style="text-align: center; background: #000; border-radius: 10px; overflow: hidden;">
-                        <video src="${info.preview_url}" controls autoplay style="width: 100%; max-height: 68vh; display: block; margin: 0 auto;"></video>
+                        <video src="${previewUrl}" controls autoplay style="width: 100%; max-height: 68vh; display: block; margin: 0 auto;"></video>
                     </div>
                 `;
             } else if (info.kind === 'gallery' && Array.isArray(info.images)) {
-                const imgs = info.images.map(img => `
-                    <a href="${img.url}" target="_blank" style="display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-color);">
-                        <img src="${img.url}" alt="${this.esc(img.name)}" style="width: 100%; height: 180px; object-fit: cover; display: block;" loading="lazy" />
+                const imgs = info.images.map(img => {
+                    const imgUrl = API.url(img.url || '');
+                    return `
+                    <a href="${imgUrl}" target="_blank" style="display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-color);">
+                        <img src="${imgUrl}" alt="${this.esc(img.name)}" style="width: 100%; height: 180px; object-fit: cover; display: block;" loading="lazy" />
                     </a>
-                `).join('');
+                `;
+                }).join('');
                 const bgmHtml = info.bgm_url
-                    ? `<div style="margin-bottom: 12px;"><audio src="${info.bgm_url}" controls style="width: 100%;"></audio></div>`
+                    ? `<div style="margin-bottom: 12px;"><audio src="${API.url(info.bgm_url)}" controls style="width: 100%;"></audio></div>`
                     : '';
                 bodyHtml = `
                     ${bgmHtml}
@@ -103,9 +117,21 @@ const App = {
                     </div>
                 `;
             } else if (info.kind === 'image') {
-                bodyHtml = `<div style="text-align: center;"><img src="${info.preview_url}" style="max-width: 100%; max-height: 68vh; border-radius: 8px;" /></div>`;
+                bodyHtml = `<div style="text-align: center;"><img src="${previewUrl}" style="max-width: 100%; max-height: 68vh; border-radius: 8px;" /></div>`;
             } else if (info.kind === 'audio') {
-                bodyHtml = `<div style="padding: 20px 0;"><audio src="${info.preview_url}" controls autoplay style="width: 100%;"></audio></div>`;
+                bodyHtml = `<div style="padding: 20px 0;"><audio src="${previewUrl}" controls autoplay style="width: 100%;"></audio></div>`;
+            } else if (info.kind === 'text') {
+                let previewText = '';
+                try {
+                    const txtResp = await fetch(previewUrl);
+                    const rawTxt = await txtResp.text();
+                    previewText = rawTxt.length > 200000
+                        ? rawTxt.slice(0, 200000) + '\n\n...（文件较大，仅预览前 200KB，请点击下方下载查看完整内容）'
+                        : rawTxt;
+                } catch (_) {
+                    previewText = '无法读取文本内容，请点击下方按钮下载查看。';
+                }
+                bodyHtml = `<pre style="max-height: 62vh; overflow: auto; padding: 14px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; line-height: 1.55; color: var(--text-primary); margin: 0;">${this.esc(previewText)}</pre>`;
             } else {
                 bodyHtml = `
                     <div style="padding: 24px 0; text-align: center; color: var(--text-secondary);">
@@ -119,7 +145,7 @@ const App = {
                 title: '🎬 ' + this.esc(title || info.name || '媒体预览'),
                 content: bodyHtml,
                 footer: `
-                    <a class="btn btn-primary" href="${info.download_url}" download style="text-decoration: none;">⬇️ 下载到本机</a>
+                    <a class="btn btn-primary" href="${downloadUrl}" download style="text-decoration: none;">⬇️ 下载到本机</a>
                     <button class="btn btn-secondary" onclick="Modal.close()">关闭</button>
                 `,
             });

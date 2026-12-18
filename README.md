@@ -37,33 +37,58 @@ python get_douyin_cookie.py --server http://<服务器IP>:8040          # 首次
 python get_douyin_cookie.py --verify --server http://<服务器IP>:8040 # 遇到风控时过验证并刷新
 ```
 
-## 项目结构
+## 项目结构（分层架构）
 
 ```text
-├── app.py                        # Flask Web 应用入口
+├── app.py                        # Flask 应用工厂（日志、CORS、认证、异常与蓝图注册）
 ├── requirements.txt              # Python 依赖清单
+├── Dockerfile / docker-compose.yml
 ├── backend/
+│   ├── core/                     # 基础设施层
+│   │   ├── logging_config.py     # 统一控制台 + 轮转文件日志与请求耗时追踪
+│   │   └── response.py           # 规范化 API 响应封装与全局异常处理
+│   ├── services/                 # 业务服务层（纯逻辑，无 Flask 耦合）
+│   │   ├── file_service.py       # 目录浏览、安全路径校验、空间统计、ZIP 打包与删除
+│   │   └── history_service.py    # 历史记录规范化、按路径安全删除与级联清理
+│   ├── api/                      # 规范化 REST 接口层
+│   │   ├── __init__.py           # 统一蓝图注册
+│   │   ├── system.py             # /healthz、/api/system/info、/api/settings
+│   │   └── files.py              # 文件管理、流式播放、下载与作者打包 ZIP 接口
+│   ├── douyin/                   # 抖音核心领域包（按职责分层）
+│   │   ├── state.py              # 共享路径、任务状态、历史与断点续传
+│   │   ├── client.py             # DouyinClient 协议请求、签名与 HTML/浏览器兜底解析
+│   │   ├── downloader.py         # 媒体流式下载与后台批量下载任务
+│   │   ├── routes.py             # /api/douyin/* 解析、下载与队列 REST 接口
+│   │   ├── login.py              # 无头扫码/短信二次验证与 Cookie 校验
+│   │   ├── queue.py              # 主页批量下载队列引擎（含风控自动暂停保护）
+│   │   ├── rules.py              # 作品类型、时间与热度筛选规则
+│   │   ├── locations.py          # 本地已下载作品定位
+│   │   ├── sign.py / abogus.py   # 纯 Python a_bogus 签名实现
+│   │   └── mstoken.py            # msToken 获取与缓存
 │   ├── config.py                 # 全局设置与目录管理
 │   ├── runtime.py                # 运行时路径与 Chromium 启动封装
-│   ├── media_output.py           # 媒体文件命名、目录布局与文案输出
-│   ├── douyin.py                 # 抖音解析、视频/图集下载、历史与队列接口
-│   ├── douyin_auth.py            # 抖音扫码登录（Playwright）
-│   ├── douyin_login.py           # 抖音 Cookie 校验与登录态管理
-│   ├── douyin_sign.py            # 抖音签名辅助
-│   ├── sign.py                   # 纯 Python a_bogus 签名实现
-│   ├── douyin_mstoken.py         # msToken 获取与缓存
-│   ├── douyin_queue.py           # 主页批量下载队列引擎
-│   ├── douyin_rules.py           # 作品类型/时间/数量筛选规则
-│   └── douyin_locations.py       # 本地已下载作品定位
-├── frontend/
+│   └── media_output.py           # 媒体文件命名、目录布局与文案输出
+├── frontend/                     # 可独立分离部署的纯静态前端
+│   ├── config.js                 # 运行时后端 API 地址配置（支持前后端分离）
+│   ├── nginx.conf.example        # 前端独立部署 Nginx 示例配置
 │   ├── index.html                # 单页应用入口
-│   ├── css/                      # 样式表（抖音主题与队列/工作台样式）
-│   └── js/                       # 路由、API 封装、设置与抖音核心页面组件
-├── docs/                         # 抖音主页队列与媒体保存说明文档
+│   ├── css/                      # 样式表
+│   └── js/                       # API 网关、路由、设置、文件管理与抖音页面组件
+├── docs/
+│   ├── API.md                    # 规范化接口文档
+│   ├── 抖音主页队列开发说明.md
+│   └── 链接下载与媒体保存说明.md
 ├── scripts/
+│   ├── get_douyin_cookie.py      # 本地电脑一键获取/推送抖音 Cookie 独立脚本
+│   ├── docker_entrypoint.py      # Docker PUID/PGID 自动权限修正启动入口
 │   └── run_douyin_queue_qa.py    # 抖音队列 QA 脚本
-└── tests/                        # 抖音核心模块单元测试
+└── tests/                        # 单元测试
 ```
+
+### 前后端分离部署说明
+
+- 后端通过环境变量 `SERVE_FRONTEND=0` 与 `CORS_ORIGINS=http://你的前端域名` 即可作为纯 API 服务运行；
+- 前端目录 `frontend/` 可直接放进 Nginx / 任意静态托管服务，修改 [frontend/config.js](file:///home/yun/wechat-mp-tools/frontend/config.js) 中的 `DEFAULT_API_BASE`（或在网页「系统设置 → 后端 API 地址」在线配置并测试连接），完整接口见 [docs/API.md](file:///home/yun/wechat-mp-tools/docs/API.md)。
 
 ## 免责声明
 

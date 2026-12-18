@@ -55,7 +55,7 @@ const LinkWorkspace = {
             bar.querySelector('.lw-auto-toggle').onchange=e=>{ this.storageSet('media-tools:auto-clipboard',e.target.checked?'on':'off'); this.clipboardState(st,e.target.checked?'正在连接剪贴板…':'自动检测已关闭'); if(e.target.checked) {st.seen=''; this.readClipboard(st,false);} };
             bar.querySelector('.lw-read').onclick=()=>this.readClipboard(st,true);
             hist.querySelector('.lw-refresh').onclick=()=>this.refreshHistory(st);
-            hist.querySelector('.lw-folder').onclick=()=>cfg.api.openFolder().then(r=>{if(r&&r.message)Toast.info(r.message);}).catch(()=>{});
+            hist.querySelector('.lw-folder').onclick=()=>cfg.api.openFolder().then(r=>{if(r&&typeof App!=='undefined'&&App.openWebFileManager&&App.openWebFileManager(r))return;if(r&&r.message)Toast.info(r.message);}).catch(()=>{});
             hist.querySelector('.lw-history-search').oninput=()=>this.renderHistory(st);
             hist.querySelector('.lw-history-list').onclick=e=>{ const b=e.target.closest('button[data-row]'); if(b) this.openHistory(st,Number(b.dataset.row),b.dataset.action); };
             progress.querySelector('.lw-cancel').onclick=async e=>{ e.target.disabled=true; try {await cfg.cancel(st.task?.id);} catch(_){e.target.disabled=false;} };

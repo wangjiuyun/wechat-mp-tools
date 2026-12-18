@@ -14,7 +14,7 @@ def test_douyin_resume():
     tmp = Path(tempfile.mkdtemp(prefix="dy_resume_test_"))
     prev_data_root = os.environ.get("WECHAT_MP_TOOLS_DATA_ROOT")
     os.environ["WECHAT_MP_TOOLS_DATA_ROOT"] = str(tmp)
-    from backend import douyin
+    from backend.douyin import engine as douyin
 
     orig_history = douyin.HISTORY_FILE
     orig_progress = douyin.PROGRESS_FILE

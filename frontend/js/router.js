@@ -12,6 +12,7 @@ const Router = {
             'dy_parse': typeof DyParsePage !== 'undefined' ? DyParsePage : null,
             'dy_user': typeof DyUserPage !== 'undefined' ? DyUserPage : null,
             'dy_downloads': typeof DyDownloadsPage !== 'undefined' ? DyDownloadsPage : null,
+            'dy_files': typeof DyFilesPage !== 'undefined' ? DyFilesPage : null,
             'dy_login': typeof DyLoginComponent !== 'undefined' ? DyLoginComponent : null,
             'settings': typeof SettingsPage !== 'undefined' ? SettingsPage : null,
         };

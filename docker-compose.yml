@@ -11,6 +11,12 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - HOST_DATA_DIR=./data
+      # 日志级别：DEBUG / INFO / WARNING / ERROR（同时写入 ./data/logs/app.log）
+      - LOG_LEVEL=INFO
+      # 是否由 Flask 内置托管前端静态页面（1=一体化部署，0=纯 API 模式配合独立 Nginx 前端）
+      - SERVE_FRONTEND=1
+      # 前后端分离跨域白名单（默认 *，生产可设为 http://your-frontend-domain）
+      - CORS_ORIGINS=*
       # 宿主机普通用户 UID/GID（默认 1000:1000），避免 ./data 下的视频文件变成 root 只读
       - PUID=1000
       - PGID=1000

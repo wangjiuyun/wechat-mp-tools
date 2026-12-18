@@ -167,7 +167,7 @@ const DyUserPage = {
             this.updateFavoriteAuthorButton();
         }
         if (this.user) {
-            fetch('/api/douyin/progress')
+            fetch(API.url('/api/douyin/progress'))
                 .then(res => res.json())
                 .then(data => {
                     this.updateDownloadAllButton(data.status);
@@ -199,7 +199,7 @@ const DyUserPage = {
 
         try {
             // 获取用户详情
-            const res = await fetch(`/api/douyin/user-detail?sec_uid=${secUid}`);
+            const res = await fetch(API.url(`/api/douyin/user-detail?sec_uid=${secUid}`));
             const data = await res.json();
 
             if (data.error) {
@@ -238,7 +238,7 @@ const DyUserPage = {
                 url = `/api/douyin/user-mixes?sec_uid=${this.secUid}&cursor=${this.cursor}&count=20`;
             }
 
-            const res = await fetch(url);
+            const res = await fetch(API.url(url));
             const data = await res.json();
 
             if (data.error) {
@@ -295,7 +295,7 @@ const DyUserPage = {
         if (grid) grid.innerHTML = '';
 
         // 获取并检查任务状态以渲染批量下载/取消下载按钮，使按钮文字和状态跟随 tab 切换刷新
-        fetch('/api/douyin/progress')
+        fetch(API.url('/api/douyin/progress'))
             .then(res => res.json())
             .then(data => {
                 this.updateDownloadAllButton(data.status);
@@ -351,7 +351,7 @@ const DyUserPage = {
         }
 
         // 获取并检查任务状态以渲染批量下载/取消下载按钮
-        fetch('/api/douyin/progress')
+        fetch(API.url('/api/douyin/progress'))
             .then(res => res.json())
             .then(data => {
                 this.updateDownloadAllButton(data.status);
@@ -418,7 +418,7 @@ const DyUserPage = {
         try {
             Toast.show(`正在启动合集「${mixName}」的下载...`, 'info');
             const url = `https://www.douyin.com/collection/${mixId}`;
-            const res = await fetch('/api/douyin/download-single', {
+            const res = await fetch(API.url('/api/douyin/download-single'), {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ url })
@@ -486,7 +486,7 @@ const DyUserPage = {
         try {
             Toast.show('已加入下载队列...', 'info');
             const sourceName = this.user ? `${this.user.nickname}的${this.getTabLabel(this.currentTab)}` : '';
-            const res = await fetch('/api/douyin/download-batch', {
+            const res = await fetch(API.url('/api/douyin/download-batch'), {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ items: [videoObj], source_name: sourceName })
@@ -512,7 +512,7 @@ const DyUserPage = {
         btn.textContent = '正在启动...';
 
         try {
-            const res = await fetch('/api/douyin/download-user', {
+            const res = await fetch(API.url('/api/douyin/download-user'), {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
@@ -540,7 +540,7 @@ const DyUserPage = {
             btn.textContent = '正在取消...';
         }
         try {
-            const res = await fetch('/api/douyin/cancel-download', {
+            const res = await fetch(API.url('/api/douyin/cancel-download'), {
                 method: 'POST'
             });
             const data = await res.json();
@@ -731,7 +731,7 @@ const DyUserPage = {
 
         try {
             const sourceName = this.user ? `${this.user.nickname}的${this.getTabLabel(this.currentTab)}` : '';
-            const res = await fetch('/api/douyin/download-batch', {
+            const res = await fetch(API.url('/api/douyin/download-batch'), {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ items: selected, source_name: sourceName })
@@ -828,7 +828,7 @@ const DyUserPage = {
             onConfirm: async ({ max_comments, include_replies }) => {
                 try {
                     Toast.show('正在抓取并导出评论...', 'info');
-                    const res = await fetch('/api/douyin/comments/download', {
+                    const res = await fetch(API.url('/api/douyin/comments/download'), {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
                         body: JSON.stringify({

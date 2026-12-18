@@ -131,16 +131,30 @@ const DyDownloadsPage = {
      * 从 path 中提取来源（兼容旧数据无 source 字段）
      */
     extractSource(item) {
-        if (item.source) return item.source;
-        const path = item.path || '';
+        const flatRe = /^(.+?)_\d{14}(?:_|$)/;
+        const extRe = /\.(?:mp4|mov|webm|mkv|flv|mp3|m4a|wav|jpg|jpeg|png|webp|txt|json)$/i;
+        const rawSource = (item.source || '').trim();
+        if (rawSource) {
+            const m = rawSource.match(flatRe);
+            if (m && m[1].trim()) return m[1].trim();
+            if (!extRe.test(rawSource)) return rawSource;
+        }
+        const path = (item.path || '').replace(/\\/g, '/');
         const marker = 'douyin_downloads/';
         const idx = path.indexOf(marker);
         if (idx >= 0) {
-            const rest = path.substring(idx + marker.length);
-            const parts = rest.split('/');
-            if (parts.length > 0 && parts[0]) return parts[0];
+            const rest = path.substring(idx + marker.length).replace(/^\/+|\/+$/g, '');
+            const parts = rest.split('/').filter(Boolean);
+            if (parts.length > 1) {
+                const m = parts[0].match(flatRe);
+                return (m && m[1].trim()) ? m[1].trim() : parts[0];
+            }
+            if (parts.length === 1) {
+                const m = parts[0].match(flatRe);
+                if (m && m[1].trim()) return m[1].trim();
+            }
         }
-        return '未知来源';
+        return '单条解析';
     },
 
     /**
@@ -288,7 +302,7 @@ const DyDownloadsPage = {
                                 <span style="font-size: 0.78rem; color: var(--text-muted);">共 ${itemCount} 项</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="cursor: pointer; color: var(--primary); font-size: 0.82rem; font-weight: 500;" onclick="DyDownloadsPage.toggleExpand('${this.escapeHtml(key)}')">
+                                <span style="cursor: pointer; color: var(--primary); font-size: 0.82rem; font-weight: 500;" onclick="DyDownloadsPage.toggleExpand(${this.jsArg(key)})">
                                     查看该来源下载的 ${itemCount} 件作品 →
                                 </span>
                             </div>
@@ -301,16 +315,16 @@ const DyDownloadsPage = {
 
                         <!-- 操作按钮 -->
                         <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                            <button class="btn btn-primary btn-sm" onclick="DyDownloadsPage.downloadSourceZip('${this.escapeHtml(key)}')" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;" title="将该来源下全部作品打包为 ZIP 下载到本机">
+                            <button class="btn btn-primary btn-sm" onclick="DyDownloadsPage.downloadSourceZip(${this.jsArg(key)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;" title="将该来源下全部作品打包为 ZIP 下载到本机">
                                 📦 打包下载
                             </button>
-                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openSourceFolder('${this.escapeHtml(key)}')" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;">
+                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.openSourceFolder(${this.jsArg(key)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;">
                                 <svg viewBox="0 0 24 24" fill="none" style="width: 14px; height: 14px; margin-right: 4px; display: inline-block; vertical-align: text-bottom;">
                                     <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                                 </svg>
                                 打开目录
                             </button>
-                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.toggleExpand('${this.escapeHtml(key)}')" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;">
+                            <button class="btn btn-secondary btn-sm" onclick="DyDownloadsPage.toggleExpand(${this.jsArg(key)})" style="padding: 5px 12px; font-size: 0.82rem; white-space: nowrap;">
                                 <svg viewBox="0 0 24 24" fill="none" style="width: 14px; height: 14px; margin-right: 4px; display: inline-block; vertical-align: text-bottom;">
                                     <polyline points="${isExpanded ? '18 15 12 9 6 15' : '6 9 12 15 18 9'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                                 </svg>
@@ -441,7 +455,7 @@ const DyDownloadsPage = {
                 const sourceDir = path.substring(0, idx + marker.length + parts[0].length);
                 try {
                     const res = await API.douyin.openParent(sourceDir);
-                    Toast.show(res.message || '正在打开目录...', 'info');
+                    if (!App.openWebFileManager(res)) Toast.show(res.message || '正在打开目录...', 'info');
                 } catch (err) {
                     Toast.show(err.message, 'error');
                 }
@@ -452,7 +466,7 @@ const DyDownloadsPage = {
         // 回退方案：打开第一个文件的父目录
         try {
             const res = await API.douyin.openParent(path);
-            Toast.show(res.message || '正在打开目录...', 'info');
+            if (!App.openWebFileManager(res)) Toast.show(res.message || '正在打开目录...', 'info');
         } catch (err) {
             Toast.show(err.message, 'error');
         }
@@ -461,7 +475,7 @@ const DyDownloadsPage = {
     async openFolder() {
         try {
             const res = await API.douyin.openFolder();
-            Toast.show(res.message || '已打开下载文件夹', res.headless ? 'info' : 'success');
+            if (!App.openWebFileManager(res)) Toast.show(res.message || '已打开下载文件夹', 'success');
         } catch (err) {
             Toast.show('打开失败: ' + err.message, 'error');
         }
@@ -498,7 +512,7 @@ const DyDownloadsPage = {
 
         try {
             const res = await API.douyin.openParent(item.path);
-            Toast.show(res.message || '正在打开目录...', 'info');
+            if (!App.openWebFileManager(res)) Toast.show(res.message || '正在打开目录...', 'info');
         } catch (err) {
             Toast.show(err.message, 'error');
         }
@@ -551,10 +565,10 @@ const DyDownloadsPage = {
                         const deleteFile = !!document.getElementById('dy-del-disk-file')?.checked;
                         btn.disabled = true;
                         try {
-                            const resp = await fetch('/api/douyin/history/delete-item', {
+                            const resp = await fetch(API.url('/api/douyin/history/delete-item'), {
                                 method: 'POST',
                                 headers: {'Content-Type': 'application/json'},
-                                body: JSON.stringify({ index: Number(index), delete_file: deleteFile })
+                                body: JSON.stringify({ index: Number(index), path: item.path || '', delete_file: deleteFile })
                             });
                             const res = await resp.json();
                             if (!resp.ok || res.error) throw new Error(res.error || '删除失败');
@@ -622,6 +636,10 @@ const DyDownloadsPage = {
         const div = document.createElement('div');
         div.textContent = text || '';
         return div.innerHTML;
+    },
+
+    jsArg(value) {
+        return JSON.stringify(String(value ?? '')).replace(/"/g, '&quot;');
     },
 
     destroy() {

@@ -54,8 +54,17 @@ const Modal = {
 
     close(isConfirmed = false) {
         if (!this.overlay) return;
+        // 停止弹窗内正在播放的音视频，避免关闭弹窗后声音继续在后台播放
+        this.dialog.querySelectorAll('video, audio').forEach((media) => {
+            try {
+                media.pause();
+                media.removeAttribute('src');
+                media.load();
+            } catch (_) {}
+        });
         this.overlay.classList.remove('active');
         this.dialog.classList.remove('theme-white');
+        this.dialog.innerHTML = '';
         const onClose = this._onClose;
         this._onClose = null;
         if (!isConfirmed && onClose) onClose();

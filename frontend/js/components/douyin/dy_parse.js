@@ -274,7 +274,7 @@ const DyParsePage = {
         this.detectedData = null;
         const btnWrapper = document.getElementById('dy-download-btn-wrapper');
         try {
-            const res = await fetch('/api/douyin/progress');
+            const res = await fetch(API.url('/api/douyin/progress'));
             const data = await res.json();
             
             if (data && (data.status === 'running' || (data.logs && data.logs.length > 0))) {
@@ -353,7 +353,7 @@ const DyParsePage = {
         const requestEpoch = LinkWorkspace.epoch;
         const currentRequest = () => this._parseToken === requestToken && LinkWorkspace.epoch === requestEpoch && Router.currentKey === 'dy_parse' && document.getElementById('dy-url-input') === requestInput && requestInput.value.trim() === url;
         try {
-            const res = await fetch('/api/douyin/detect-url', {
+            const res = await fetch(API.url('/api/douyin/detect-url'), {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ url })
@@ -648,14 +648,16 @@ const DyParsePage = {
 
     async openFolder() {
         try {
-            const res = await fetch('/api/douyin/open-folder', {
+            const res = await fetch(API.url('/api/douyin/open-folder'), {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ path: this.lastSavedPath || '' })
             });
             const data = await res.json();
             if (data.error) throw new Error(data.error);
-            Toast.show(data.message || '已打开所在目录', 'success');
+            if (!App.openWebFileManager(data)) {
+                Toast.show(data.message || '已打开所在目录', 'success');
+            }
         } catch (err) {
             Toast.show('打开目录失败: ' + err.message, 'error');
         }
@@ -809,7 +811,7 @@ const DyParsePage = {
                 const qualitySelect = document.getElementById('dy-live-quality-select');
                 const quality = qualitySelect ? qualitySelect.value : '';
 
-                const res = await fetch('/api/douyin/download-single', {
+                const res = await fetch(API.url('/api/douyin/download-single'), {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ url, quality })
@@ -829,7 +831,7 @@ const DyParsePage = {
                 const maxPages = parseInt(document.getElementById('dy-max-pages').value) || 0;
                 const secUid = data.sec_uid || data.id;
 
-                const res = await fetch('/api/douyin/download-user', {
+                const res = await fetch(API.url('/api/douyin/download-user'), {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
@@ -846,7 +848,7 @@ const DyParsePage = {
             } 
             // C. 普通单条视频/回放/合集/音乐下载
             else {
-                const res = await fetch('/api/douyin/download-single', {
+                const res = await fetch(API.url('/api/douyin/download-single'), {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ url })
@@ -915,7 +917,7 @@ const DyParsePage = {
         const poll = async () => {
             if(this._pollGeneration!==generation || Router.currentKey!=='dy_parse')return;
             try {
-                const res=await fetch('/api/douyin/progress');const data=await res.json();
+                const res=await fetch(API.url('/api/douyin/progress'));const data=await res.json();
                 if(this._pollGeneration!==generation)return;
                 if(data.last_saved_path)this.lastSavedPath=data.last_saved_path;
                 this.updateStatusView(data);this.appendLegacyLogs(data.logs || []);
@@ -984,7 +986,7 @@ const DyParsePage = {
 
                 try {
                     Toast.show('正在抓取并导出作品评论...', 'info');
-                    const res = await fetch('/api/douyin/comments/download', {
+                    const res = await fetch(API.url('/api/douyin/comments/download'), {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
                         body: JSON.stringify({
