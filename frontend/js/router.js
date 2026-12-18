@@ -22,8 +22,10 @@ const Router = {
             item.addEventListener('click', (event) => {
                 const page = item.getAttribute('data-page');
                 if (page && page === this.currentKey) {
-                    event.preventDefault();
-                    this.refreshCurrent();
+                    if (window.location.hash === '#' + page) {
+                        event.preventDefault();
+                        this.refreshCurrent();
+                    }
                 }
             });
         });

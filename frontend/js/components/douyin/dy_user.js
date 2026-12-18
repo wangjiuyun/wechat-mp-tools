@@ -97,8 +97,8 @@ const DyUserPage = {
                                     <button class="btn btn-secondary" onclick="DyUserPage.toggleFavoriteAuthor()" id="dy-user-fav-btn" style="display: flex; align-items: center; padding: 0 16px; height: 38px;">
                                         <span id="dy-user-fav-text">收藏作者</span>
                                     </button>
-                                    <button class="btn btn-secondary" onclick="DyUserPage.backToFavorites()" style="display: flex; align-items: center; padding: 0 14px; height: 38px;" title="查看已收藏作者列表">
-                                        <span>已收藏作者</span>
+                                    <button class="btn btn-secondary" onclick="DyUserPage.backToFavorites()" style="display: flex; align-items: center; padding: 0 14px; height: 38px;" title="返回输入链接或选择已收藏作者">
+                                        <span>返回 / 切换作者</span>
                                     </button>
                                 </div>
                             </div>
@@ -157,11 +157,14 @@ const DyUserPage = {
         const urlParams = new URLSearchParams(queryString || window.location.search);
         const secUid = urlParams.get('sec_uid');
 
-        if (secUid && secUid !== this.secUid) {
-            this.loadUser(secUid);
-        } else if (!secUid && !this.secUid) {
+        if (!secUid) {
             this.showFavoritesSelector();
-        } else if (this.secUid) {
+            return;
+        }
+
+        if (secUid !== this.secUid) {
+            this.loadUser(secUid);
+        } else {
             this.updateFavoriteAuthorButton();
         }
         if (this.user) {
@@ -742,14 +745,18 @@ const DyUserPage = {
         const content = document.getElementById('dy-user-content');
         const loading = document.getElementById('dy-user-loading');
         const selector = document.getElementById('dy-user-selector-section');
+        const input = document.getElementById('dy-user-quick-input');
         if (content) content.style.display = 'none';
         if (loading) loading.style.display = 'none';
         if (selector) selector.style.display = 'block';
+        if (input) input.value = '';
         this.renderFavoriteAuthors();
     },
 
     backToFavorites() {
-        window.location.hash = '#dy_user';
+        if (window.location.hash !== '#dy_user') {
+            window.location.hash = '#dy_user';
+        }
         this.showFavoritesSelector();
     },
 
@@ -799,8 +806,12 @@ const DyUserPage = {
     },
 
     selectAuthor(secUid) {
-        window.location.hash = `#dy_user?sec_uid=${encodeURIComponent(secUid)}`;
-        this.loadUser(secUid);
+        const targetHash = `#dy_user?sec_uid=${encodeURIComponent(secUid)}`;
+        if (window.location.hash === targetHash) {
+            this.loadUser(secUid);
+        } else {
+            window.location.hash = targetHash;
+        }
     },
 
     formatNumber(num) {
